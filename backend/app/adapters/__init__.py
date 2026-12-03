@@ -8,11 +8,12 @@ from ..core.exceptions import AdapterError
 from .base import VideoAdapter, VideoGenRequest, VideoGenResult
 from .hailuo import HailuoAdapter
 from .seedance import SeedanceAdapter
+from .magi2 import Magi2Adapter
 from .tts import TTSAdapter
 from .llm import LLMAdapter
 
 
-VideoBackend = Literal["hailuo", "seedance"]
+VideoBackend = Literal["hailuo", "seedance", "magi2"]
 
 
 def get_video_adapter(backend: VideoBackend) -> VideoAdapter:
@@ -20,6 +21,8 @@ def get_video_adapter(backend: VideoBackend) -> VideoAdapter:
         return HailuoAdapter()
     if backend == "seedance":
         return SeedanceAdapter()
+    if backend == "magi2":
+        return Magi2Adapter()
     raise AdapterError(f"unknown video backend: {backend}")
 
 
@@ -37,6 +40,7 @@ __all__ = [
     "VideoGenResult",
     "HailuoAdapter",
     "SeedanceAdapter",
+    "Magi2Adapter",
     "TTSAdapter",
     "LLMAdapter",
     "get_video_adapter",

@@ -95,6 +95,14 @@ export const comfyHealth = () => http.get('/comfy/health').then((r) => r.data)
 export const listWorkflows = () => http.get('/comfy/workflows').then((r) => r.data)
 export const runWorkflow = (data: any) => http.post('/comfy/run', data).then((r) => r.data)
 
+// ---------- Compare (模型对比) ----------
+export const uploadCompareImage = (file: File) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return http.post('/compare/upload-image', fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+}
+export const compareGenerate = (data: any) => http.post('/compare/generate', data).then((r) => r.data)
+
 // ---------- Model Config ----------
 export const listProviders = () => http.get('/config/providers').then((r) => r.data)
 export const getProvider = (name: string) => http.get(`/config/providers/${name}`).then((r) => r.data)

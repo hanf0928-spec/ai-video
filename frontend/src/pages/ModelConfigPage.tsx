@@ -26,6 +26,7 @@ type ProviderPublic = {
 const PROVIDER_LABEL: Record<string, { icon: string; name: string; desc: string }> = {
   hailuo:   { icon: '🎥', name: '海螺 03 (MiniMax)', desc: '图生视频云端 API' },
   seedance: { icon: '🎬', name: 'Seedance 2 (字节)', desc: '图生视频云端 API' },
+  magi2:    { icon: '🧪', name: 'MAGI-2 (Sand AI)', desc: '多模态参考生成云端 API（1080p，doubao 直连协议）' },
   llm:      { icon: '🧠', name: 'LLM (OpenAI 兼容)', desc: '分镜脚本生成' },
   tts:      { icon: '🔊', name: 'TTS (MiniMax)',    desc: '角色配音合成' },
   comfyui:  { icon: '🎨', name: 'ComfyUI',          desc: '本地推理引擎（无需 Key）' },

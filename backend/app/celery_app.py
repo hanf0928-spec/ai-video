@@ -388,3 +388,64 @@ def task_novel2anime(self, job_id: str, project_id: str, params: dict):
         logger.exception(f"novel2anime job {job_id} failed")
         _update_job(job_id, status="failed", message=str(e))
         raise
+
+
+@celery_app.task(bind=True, name="task.compare_generate")
+def task_compare_generate(
+    self,
+    job_id: str,
+    backend: str,
+    prompt: str,
+    image_path: str | None,
+    duration: int,
+    aspect_ratio: str,
+):
+    """模型对比：脱离 Shot/Project，直接用传入的 prompt(+可选首帧图) 调用指定后端生成一段视频。
+
+    与 task_generate_shot 结构一致（submit + 轮询 + 下载 + 回报 WS 进度），但不读写 Shot 表，
+    产物统一存到 OUTPUT_DIR/compare/{job_id}/{backend}.mp4，方便前端并排对比展示。
+    """
+    from .adapters import VideoGenRequest, get_video_adapter
+
+    _update_job(job_id, status="running", stage="submit", progress=0.05, message="提交生成任务")
+
+    try:
+        adapter = get_video_adapter(backend)
+        # 时长不做跨后端统一 clamp：各 adapter 内部会按自身允许范围
+        # （海螺03: 4~15秒，magi-2: 4~30秒）自行夹取，这里只传原始请求值。
+        req = VideoGenRequest(
+            prompt=prompt or "a cinematic scene",
+            image_path=image_path,
+            duration=duration or 5,
+            aspect_ratio=aspect_ratio or "16:9",
+        )
+
+        def on_poll(stage: str, progress: float, msg: str) -> None:
+            _check_cancel(job_id)
+            _update_job(job_id, stage=stage, progress=progress, message=msg)
+
+        res = asyncio.run(_poll_shot_generate(adapter, req, on_poll))
+        if res.status != "success":
+            err = res.message or "generation failed"
+            _update_job(job_id, status="failed", message=err)
+            raise RuntimeError(err)
+
+        dst = settings.OUTPUT_DIR_PATH / "compare" / job_id / f"{backend}.mp4"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        asyncio.run(adapter.download(res, str(dst)))
+
+        rel = dst.relative_to(settings.OUTPUT_DIR_PATH).as_posix()
+        result = {
+            "video_url": f"/static/outputs/{rel}",
+            "backend": backend,
+            "task_id": res.task_id,
+        }
+        _update_job(job_id, status="success", progress=1.0, stage="done", result=result, message="完成")
+        return result
+    except CancelledError:
+        logger.info(f"compare_generate job {job_id} cancelled by user")
+        _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
+    except Exception as e:
+        logger.exception(f"compare_generate job {job_id} ({backend}) failed")
+        _update_job(job_id, status="failed", message=str(e))
+        raise

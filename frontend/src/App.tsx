@@ -3,7 +3,7 @@ import { Layout, Menu } from 'antd'
 import {
   AppstoreOutlined, FileImageOutlined, PictureOutlined,
   TeamOutlined, SettingOutlined, PlaySquareOutlined, ApiOutlined,
-  FileSearchOutlined, ReadOutlined,
+  FileSearchOutlined, ReadOutlined, ExperimentOutlined,
 } from '@ant-design/icons'
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom'
 import ProjectsPage from './pages/ProjectsPage'
@@ -16,6 +16,7 @@ import CharactersPage from './pages/CharactersPage'
 import JobsPage from './pages/JobsPage'
 import SettingsPage from './pages/SettingsPage'
 import ModelConfigPage from './pages/ModelConfigPage'
+import ComparePage from './pages/ComparePage'
 
 const { Header, Sider, Content } = Layout
 
@@ -29,6 +30,7 @@ export default function App() {
     loc.pathname.startsWith('/novel-analyze') ? 'na' :
     loc.pathname.startsWith('/storyboard') ? 'sb' :
     loc.pathname.startsWith('/characters') ? 'ch' :
+    loc.pathname.startsWith('/compare') ? 'cmp' :
     loc.pathname.startsWith('/jobs') ? 'jb' :
     loc.pathname.startsWith('/models') ? 'mc' :
     loc.pathname.startsWith('/settings') ? 'st' : 'pj'
@@ -44,7 +46,7 @@ export default function App() {
           onClick={(e) => {
             const map: any = {
               pj: '/projects', m2a: '/manga2anime', ma: '/manga-analyze', na: '/novel-analyze', sb: '/storyboard',
-              ch: '/characters', jb: '/jobs', mc: '/models', st: '/settings',
+              ch: '/characters', cmp: '/compare', jb: '/jobs', mc: '/models', st: '/settings',
             }
             nav(map[e.key])
           }}
@@ -55,6 +57,7 @@ export default function App() {
             { key: 'na', icon: <ReadOutlined />, label: '小说拆解' },
             { key: 'sb', icon: <PictureOutlined />, label: '分镜工作台' },
             { key: 'ch', icon: <TeamOutlined />, label: '角色与场景' },
+            { key: 'cmp', icon: <ExperimentOutlined />, label: '模型对比' },
             { key: 'jb', icon: <PlaySquareOutlined />, label: '任务队列' },
             { key: 'mc', icon: <ApiOutlined />, label: '模型配置' },
             { key: 'st', icon: <SettingOutlined />, label: '设置' },
@@ -74,6 +77,7 @@ export default function App() {
             <Route path="/storyboard" element={<StoryboardPage />} />
             <Route path="/storyboard/:episodeId" element={<StoryboardPage />} />
             <Route path="/characters" element={<CharactersPage />} />
+            <Route path="/compare" element={<ComparePage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/models" element={<ModelConfigPage />} />
             <Route path="/settings" element={<SettingsPage />} />

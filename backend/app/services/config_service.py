@@ -48,6 +48,15 @@ PROVIDER_SCHEMA: dict[str, dict[str, dict]] = {
         "default_duration": {"type": "int", "secret": False, "default": 5},
         "default_ratio":    {"type": "string", "secret": False, "default": "16:9"},
     },
+    "magi2": {
+        # magi-2（Sand AI，doubao 直连协议）统一 v2/llm Base URL
+        "api_key":  {"type": "string", "secret": True,  "default": "", "desc": "统一 Base URL 对应的 API 令牌（推荐新版 sk- 开头令牌）"},
+        "base_url": {"type": "string", "secret": False, "default": "", "desc": "统一 Base URL（如 https://your-gateway.com，不含 /v2/llm 后缀，不带尾部 /）"},
+        "model":    {"type": "string", "secret": False, "default": "magi-2", "desc": "组织已开通的模型名"},
+        "default_duration": {"type": "int",    "secret": False, "default": 5,     "desc": "默认时长秒（4~30）"},
+        "default_ratio":     {"type": "string", "secret": False, "default": "16:9", "desc": "比例：21:9/16:9/4:3/1:1/3:4/9:16"},
+        "default_generate_audio": {"type": "string", "secret": False, "default": "true", "desc": "是否生成音轨（true/false）"},
+    },
     "llm": {
         "provider":  {"type": "string", "secret": False, "default": "openai"},
         "api_key":   {"type": "string", "secret": True,  "default": ""},
@@ -270,6 +279,17 @@ async def test_connection(provider: str) -> tuple[bool, str]:
                 )
                 ok = r.status_code not in (401, 403)
                 msg = f"HTTP {r.status_code}"
+        elif provider == "magi2":
+            cfg = ensure_configured("magi2", "api_key", "base_url")
+            async with httpx.AsyncClient(timeout=10.0) as c:
+                r = await c.get(
+                    f"{cfg['base_url'].rstrip('/')}/v2/llm/doubao/contents/generations/tasks/__probe__",
+                    headers={"Authorization": f"Bearer {cfg['api_key']}"},
+                )
+                ok = r.status_code not in (401, 403)
+                msg = f"HTTP {r.status_code}"
+                if ok and r.status_code >= 400:
+                    msg += " (凭证已验证，探测 task 不存在属正常)"
         elif provider == "llm":
             cfg = ensure_configured("llm", "api_key")
             async with httpx.AsyncClient(timeout=15.0) as c:

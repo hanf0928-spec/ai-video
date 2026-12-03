@@ -285,6 +285,22 @@ class GenerateEpisodeRequest(BaseModel):
     enable_subtitle: bool = True
 
 
+class CompareGenerateRequest(BaseModel):
+    """同一提示词同时投递给多个视频生成后端，用于效果对比。
+
+    每个 backend 会各自创建一个独立 Job + Celery task，互不影响、并发执行；
+    前端用各自返回的 job_id 分别开 WS 监听进度，并排展示生成结果。
+    """
+    prompt: str = Field(..., description="视频生成提示词（完全相同的提示词同时喂给所有选中的后端）")
+    image_path: Optional[str] = Field(None, description="可选首帧参考图本地路径（由 /compare/upload-image 返回）")
+    duration: int = Field(5, description="时长秒；各后端会各自 clamp 到其允许范围（海螺03: 4~15，magi-2: 4~30）")
+    aspect_ratio: str = Field("16:9", description="画面比例，枚举：21:9/16:9/4:3/1:1/3:4/9:16")
+    backends: List[Literal["hailuo", "magi2"]] = Field(
+        default_factory=lambda: ["hailuo", "magi2"],
+        description="参与对比的后端列表",
+    )
+
+
 class ScriptGenerateRequest(BaseModel):
     project_id: str
     topic: str = Field(..., description="剧本主题 / 故事大纲")
