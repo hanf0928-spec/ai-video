@@ -1,12 +1,29 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Progress, Table, Tag, Typography, Space, Button, Modal, Empty, message, Alert, Descriptions, Tabs } from 'antd'
-import { ReloadOutlined, PlayCircleOutlined, DownloadOutlined, StopOutlined, FileSearchOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import { Progress, Table, Tag, Typography, Space, Button, Modal, Empty, message, Alert, Descriptions, Tabs, Row, Col, Card } from 'antd'
+import { ReloadOutlined, PlayCircleOutlined, DownloadOutlined, StopOutlined, FileSearchOutlined, ThunderboltOutlined, ExperimentOutlined, TrophyOutlined } from '@ant-design/icons'
 import { listJobs, stopJob, activateJob } from '../api'
 import type { Job } from '../types'
 
 const { Title, Text, Paragraph } = Typography
+
+const COMPARE_BACKEND_LABEL: Record<string, { name: string; color: string }> = {
+  hailuo: { name: '海螺 03 (H3 / MiniMax)', color: '#1677ff' },
+  magi2: { name: 'MAGI-2 (Sand AI)', color: '#722ed1' },
+}
+const COMPARE_DIMENSION_LABEL: Record<string, string> = {
+  video_quality: '视频质量',
+  character_consistency: '角色形象',
+  environment_detail: '环境细节',
+  audio: '背景配音',
+  generation_time: '耗时长度',
+}
+function compareWinnerLabel(key?: string): string {
+  if (!key) return ''
+  if (key === 'tie') return '打平'
+  return COMPARE_BACKEND_LABEL[key]?.name || key
+}
 
 /** 从 result 中拼出一个浏览器可访问的视频 URL（漫画转漫剧 / 剧集渲染）。
  *  后端 result.video_url 形如 "/static/outputs/<project_id>/m2a_xxx/final.mp4"。
@@ -33,6 +50,7 @@ export default function JobsPage() {
     visible: false, url: '', title: '', codec: '', compatible: true,
   })
   const [reportJob, setReportJob] = useState<Job | null>(null)
+  const [compareJob, setCompareJob] = useState<Job | null>(null)
   const [stopTarget, setStopTarget] = useState<Job | null>(null)
   const [stopping, setStopping] = useState(false)
   const [activatingId, setActivatingId] = useState<string | null>(null)
@@ -129,6 +147,7 @@ export default function JobsPage() {
                         : t === 'manga_analyze' ? <Tag color="cyan">漫画拆解</Tag>
                         : t === 'novel_analyze' ? <Tag color="geekblue">小说拆解</Tag>
                         : t === 'episode_render' ? <Tag color="blue">剧集渲染</Tag>
+                        : t === 'compare_generate' ? <Tag color="orange">模型对比</Tag>
                         : <Tag>{t}</Tag>,
           },
           {
@@ -168,8 +187,11 @@ export default function JobsPage() {
               const videoUrl = pickVideoUrl(job)
               const isVideoType = job.type === 'manga2anime' || job.type === 'episode_render'
               const isAnalyzeType = job.type === 'manga_analyze' || job.type === 'novel_analyze'
+              const isCompareType = job.type === 'compare_generate'
               const canPlay = job.status === 'success' && !!videoUrl && isVideoType
               const canReport = job.status === 'success' && isAnalyzeType && hasAnalysisReport(job)
+              const compareSlots: Record<string, any> = (job.result as any)?.slots || {}
+              const canViewCompare = isCompareType && Object.values(compareSlots).some((s: any) => s?.status === 'success')
               const canStop = job.status === 'pending' || job.status === 'running'
               const isActivated = !!(job.result as any)?._activated
               const activatedEpisodeId = (job.result as any)?._activated_episode_id
@@ -244,6 +266,19 @@ export default function JobsPage() {
                         </Button>
                       )}
                     </>
+                  )}
+
+                  {/* 模型对比 → 查看视频成品 + 对比分析报告 */}
+                  {isCompareType && (
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<ExperimentOutlined />}
+                      disabled={!canViewCompare}
+                      onClick={() => setCompareJob(job)}
+                    >
+                      查看对比结果
+                    </Button>
                   )}
 
                   <Button
@@ -330,6 +365,18 @@ export default function JobsPage() {
         destroyOnClose
       >
         {reportJob && <AnalysisReport result={reportJob.result || {}} />}
+      </Modal>
+
+      {/* 模型对比结果 Modal */}
+      <Modal
+        open={!!compareJob}
+        title={`🧪 模型对比结果 · ${compareJob?.id?.slice(0, 8)}`}
+        onCancel={() => setCompareJob(null)}
+        footer={<Button onClick={() => setCompareJob(null)}>关闭</Button>}
+        width={1100}
+        destroyOnClose
+      >
+        {compareJob && <CompareResult job={compareJob} />}
       </Modal>
 
       {/* 停止确认 Modal */}
@@ -482,6 +529,93 @@ function AnalysisReport({ result }: { result: Record<string, any> }) {
           },
         ]}
       />
+    </>
+  )
+}
+
+// ---------- 模型对比结果组件（嵌入 Modal）：视频成品 + AI 对比分析报告 ----------
+function CompareResult({ job }: { job: Job }) {
+  const result: any = job.result || {}
+  const slots: Record<string, any> = result.slots || {}
+  const analysis = result.analysis
+  const backendKeys = Object.keys(slots)
+  const dimensionKeys = analysis && !analysis.error ? Object.keys(analysis.dimensions || {}) : []
+
+  if (backendKeys.length === 0) {
+    return <Empty description="暂无对比数据" />
+  }
+
+  return (
+    <>
+      <Row gutter={16}>
+        {backendKeys.map((backend) => {
+          const slot = slots[backend]
+          const info = COMPARE_BACKEND_LABEL[backend] || { name: backend, color: '#999' }
+          return (
+            <Col xs={24} md={12} key={backend}>
+              <Card
+                title={<span style={{ color: info.color }}>{info.name}</span>}
+                extra={slot.elapsed_seconds != null && <Tag>耗时 {slot.elapsed_seconds}s</Tag>}
+                style={{ marginBottom: 16 }}
+                size="small"
+              >
+                {slot.status === 'success' && slot.video_url ? (
+                  <video src={slot.video_url} controls style={{ width: '100%', borderRadius: 4, background: '#000' }} />
+                ) : slot.status === 'failed' ? (
+                  <Text type="danger">生成失败：{slot.message}</Text>
+                ) : (
+                  <Text type="secondary">{slot.message || slot.status}</Text>
+                )}
+              </Card>
+            </Col>
+          )
+        })}
+      </Row>
+
+      {analysis && (
+        analysis.error ? (
+          <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} />
+        ) : (
+          <Card title={<Space><TrophyOutlined style={{ color: '#faad14' }} /> AI 对比分析报告</Space>} size="small">
+            <Alert
+              type="success"
+              showIcon
+              message={`综合推荐：${compareWinnerLabel(analysis.overall_winner)}`}
+              description={analysis.summary}
+              style={{ marginBottom: 16 }}
+            />
+            <Descriptions bordered column={1} size="small">
+              {dimensionKeys.map((dimKey) => {
+                const dim = analysis.dimensions[dimKey] || {}
+                return (
+                  <Descriptions.Item
+                    key={dimKey}
+                    label={
+                      <Space>
+                        {COMPARE_DIMENSION_LABEL[dimKey] || dimKey}
+                        {dim.winner && <Tag color="gold">{compareWinnerLabel(dim.winner)} 更优</Tag>}
+                      </Space>
+                    }
+                  >
+                    <Space direction="vertical" style={{ width: '100%' }}>
+                      {backendKeys.map((backend) => (
+                        dim[backend] ? (
+                          <Paragraph key={backend} style={{ margin: 0 }}>
+                            <Text strong style={{ color: COMPARE_BACKEND_LABEL[backend]?.color }}>
+                              {COMPARE_BACKEND_LABEL[backend]?.name || backend}：
+                            </Text>
+                            {dim[backend]}
+                          </Paragraph>
+                        ) : null
+                      ))}
+                    </Space>
+                  </Descriptions.Item>
+                )
+              })}
+            </Descriptions>
+          </Card>
+        )
+      )}
     </>
   )
 }
