@@ -1,8 +1,8 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Progress, Table, Tag, Typography, Space, Button, Modal, Empty, message, Alert, Descriptions, Tabs, Row, Col, Card } from 'antd'
-import { ReloadOutlined, PlayCircleOutlined, DownloadOutlined, StopOutlined, FileSearchOutlined, ThunderboltOutlined, ExperimentOutlined, TrophyOutlined } from '@ant-design/icons'
+import { Progress, Table, Tag, Typography, Space, Button, Modal, Empty, message, Alert, Descriptions, Tabs, Row, Col, Card, Dropdown } from 'antd'
+import { ReloadOutlined, PlayCircleOutlined, DownloadOutlined, StopOutlined, FileSearchOutlined, ThunderboltOutlined, ExperimentOutlined, TrophyOutlined, DownOutlined } from '@ant-design/icons'
 import { listJobs, stopJob, activateJob } from '../api'
 import type { Job } from '../types'
 
@@ -62,19 +62,20 @@ export default function JobsPage() {
     return () => clearInterval(t)
   }, [])
 
-  const openPreview = (job: Job) => {
-    const url = pickVideoUrl(job)
+  const openPreview = (job: Job, overrideUrl?: string, overrideTitle?: string) => {
+    const url = overrideUrl || pickVideoUrl(job)
     if (!url) {
       message.warning('该任务没有可播放的 video_url，可能是旧版产物。请重跑一次任务。')
       return
     }
-    const r: any = job.result || {}
+    // 模型对比任务的单个后端视频不带 codec/兼容性探测字段，直接展示即可
+    const r: any = overrideUrl ? {} : (job.result || {})
     const codec: string = (r.video_codec || '').toString()
     const compatible: boolean = r.browser_compatible !== false
     setPreview({
       visible: true,
       url,
-      title: `${job.type} · ${job.id.slice(0, 8)}`,
+      title: overrideTitle || `${job.type} · ${job.id.slice(0, 8)}`,
       codec,
       compatible,
     })
@@ -270,15 +271,37 @@ export default function JobsPage() {
 
                   {/* 模型对比 → 查看视频成品 + 对比分析报告 */}
                   {isCompareType && (
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<ExperimentOutlined />}
-                      disabled={!canViewCompare}
-                      onClick={() => setCompareJob(job)}
-                    >
-                      查看对比结果
-                    </Button>
+                    <>
+                      <Button
+                        size="small"
+                        type="primary"
+                        icon={<ExperimentOutlined />}
+                        disabled={!canViewCompare}
+                        onClick={() => setCompareJob(job)}
+                      >
+                        查看对比结果
+                      </Button>
+                      {canViewCompare && (
+                        <Dropdown
+                          menu={{
+                            items: Object.entries(compareSlots)
+                              .filter(([, s]: [string, any]) => s?.status === 'success' && s?.video_url)
+                              .map(([backend]) => ({
+                                key: backend,
+                                label: COMPARE_BACKEND_LABEL[backend]?.name || backend,
+                              })),
+                            onClick: ({ key }) => {
+                              const s = compareSlots[key]
+                              openPreview(job, s.video_url, `${COMPARE_BACKEND_LABEL[key]?.name || key} · ${job.id.slice(0, 8)}`)
+                            },
+                          }}
+                        >
+                          <Button size="small" icon={<PlayCircleOutlined />}>
+                            单独查看成片 <DownOutlined />
+                          </Button>
+                        </Dropdown>
+                      )}
+                    </>
                   )}
 
                   <Button
