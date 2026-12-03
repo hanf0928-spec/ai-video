@@ -394,58 +394,120 @@ def task_novel2anime(self, job_id: str, project_id: str, params: dict):
 def task_compare_generate(
     self,
     job_id: str,
-    backend: str,
     prompt: str,
     image_path: str | None,
     duration: int,
     aspect_ratio: str,
+    backends: list[str],
 ):
-    """模型对比：脱离 Shot/Project，直接用传入的 prompt(+可选首帧图) 调用指定后端生成一段视频。
-
-    与 task_generate_shot 结构一致（submit + 轮询 + 下载 + 回报 WS 进度），但不读写 Shot 表，
-    产物统一存到 OUTPUT_DIR/compare/{job_id}/{backend}.mp4，方便前端并排对比展示。
+    """模型对比：脱离 Shot/Project，同一个 prompt(+可选首帧图) 并发投给多个后端生成视频，
+    全部完成后再调用视觉大模型从 视频质量/角色形象/环境细节/背景配音/耗时 五个维度产出对比报告，
+    所有信息汇总进同一个 Job.result（{"slots": {backend: {...}}, "analysis": {...}}），
+    前端只需监听这一个 job_id 的 WS 即可拿到全部进度与最终结果。
     """
+    import time
     from .adapters import VideoGenRequest, get_video_adapter
+    from .pipelines.compare_analyze import analyze_compare
 
-    _update_job(job_id, status="running", stage="submit", progress=0.05, message="提交生成任务")
+    session_result: dict = {
+        "slots": {b: {"status": "pending", "progress": 0.0, "message": "等待中"} for b in backends},
+        "analysis": None,
+    }
+
+    def snapshot() -> dict:
+        return {
+            "slots": {k: dict(v) for k, v in session_result["slots"].items()},
+            "analysis": session_result.get("analysis"),
+        }
+
+    def agg_progress() -> float:
+        vals = [s.get("progress", 0.0) for s in session_result["slots"].values()]
+        gen_avg = (sum(vals) / len(vals)) if vals else 0.0
+        if session_result.get("analysis") is not None:
+            return 1.0
+        return min(gen_avg * 0.8, 0.8)  # 生成阶段占 0~0.8，分析阶段占 0.8~1.0
+
+    _update_job(job_id, status="running", stage="generating", progress=0.0,
+                message="开始并发生成...", result=snapshot())
+
+    async def _run_one(backend: str) -> None:
+        slot = session_result["slots"][backend]
+        t0 = time.monotonic()
+        try:
+            adapter = get_video_adapter(backend)
+            # 时长不做跨后端统一 clamp：各 adapter 内部会按自身允许范围
+            # （海螺03: 4~15秒，magi-2: 4~30秒）自行夹取，这里只传原始请求值。
+            req = VideoGenRequest(
+                prompt=prompt or "a cinematic scene",
+                image_path=image_path,
+                duration=duration or 5,
+                aspect_ratio=aspect_ratio or "16:9",
+            )
+
+            def on_poll(stage: str, progress: float, msg: str) -> None:
+                _check_cancel(job_id)
+                slot.update(status="running", progress=progress, message=msg)
+                _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
+
+            slot.update(status="running", progress=0.02, message="提交中...")
+            _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
+
+            res = await _poll_shot_generate(adapter, req, on_poll)
+            elapsed = round(time.monotonic() - t0, 1)
+            if res.status != "success":
+                slot.update(status="failed", message=res.message or "生成失败", elapsed_seconds=elapsed)
+                _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
+                return
+
+            dst = settings.OUTPUT_DIR_PATH / "compare" / job_id / f"{backend}.mp4"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            await adapter.download(res, str(dst))
+            rel = dst.relative_to(settings.OUTPUT_DIR_PATH).as_posix()
+            slot.update(
+                status="success", progress=1.0, message="生成完成",
+                video_url=f"/static/outputs/{rel}", video_path=str(dst),
+                elapsed_seconds=elapsed, task_id=res.task_id,
+            )
+            _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
+        except CancelledError:
+            slot.update(status="cancelled", message="已取消")
+            _update_job(job_id, result=snapshot())
+            raise
+        except Exception as e:  # noqa: BLE001
+            logger.exception(f"compare_generate job {job_id} ({backend}) failed")
+            slot.update(status="failed", message=str(e), elapsed_seconds=round(time.monotonic() - t0, 1))
+            _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
+
+    async def _main() -> None:
+        await asyncio.gather(*[_run_one(b) for b in backends])
 
     try:
-        adapter = get_video_adapter(backend)
-        # 时长不做跨后端统一 clamp：各 adapter 内部会按自身允许范围
-        # （海螺03: 4~15秒，magi-2: 4~30秒）自行夹取，这里只传原始请求值。
-        req = VideoGenRequest(
-            prompt=prompt or "a cinematic scene",
-            image_path=image_path,
-            duration=duration or 5,
-            aspect_ratio=aspect_ratio or "16:9",
-        )
+        asyncio.run(_main())
 
-        def on_poll(stage: str, progress: float, msg: str) -> None:
-            _check_cancel(job_id)
-            _update_job(job_id, stage=stage, progress=progress, message=msg)
+        ok_backends = [b for b, s in session_result["slots"].items() if s.get("status") == "success"]
+        _check_cancel(job_id)
 
-        res = asyncio.run(_poll_shot_generate(adapter, req, on_poll))
-        if res.status != "success":
-            err = res.message or "generation failed"
-            _update_job(job_id, status="failed", message=err)
-            raise RuntimeError(err)
+        if ok_backends:
+            _update_job(job_id, stage="analyzing", progress=0.85,
+                         message="正在用视觉大模型分析对比结果...", result=snapshot())
+            try:
+                analysis = asyncio.run(analyze_compare(prompt, session_result["slots"]))
+            except Exception as e:  # noqa: BLE001
+                logger.exception(f"compare_generate job {job_id} 分析阶段失败")
+                analysis = {"error": str(e)}
+            session_result["analysis"] = analysis
+        else:
+            session_result["analysis"] = {"error": "所有后端均未成功生成视频，无法进行对比分析"}
 
-        dst = settings.OUTPUT_DIR_PATH / "compare" / job_id / f"{backend}.mp4"
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        asyncio.run(adapter.download(res, str(dst)))
-
-        rel = dst.relative_to(settings.OUTPUT_DIR_PATH).as_posix()
-        result = {
-            "video_url": f"/static/outputs/{rel}",
-            "backend": backend,
-            "task_id": res.task_id,
-        }
-        _update_job(job_id, status="success", progress=1.0, stage="done", result=result, message="完成")
-        return result
+        final_status = "success" if ok_backends else "failed"
+        final_message = "完成" if ok_backends else "所有后端均生成失败"
+        _update_job(job_id, status=final_status, stage="done", progress=1.0,
+                    message=final_message, result=snapshot())
+        return snapshot()
     except CancelledError:
         logger.info(f"compare_generate job {job_id} cancelled by user")
-        _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
+        _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消", result=snapshot())
     except Exception as e:
-        logger.exception(f"compare_generate job {job_id} ({backend}) failed")
-        _update_job(job_id, status="failed", message=str(e))
+        logger.exception(f"compare_generate job {job_id} failed")
+        _update_job(job_id, status="failed", message=str(e), result=snapshot())
         raise

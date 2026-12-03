@@ -2,7 +2,7 @@
 """Utility helpers."""
 from .ffmpeg_util import (
     probe_duration, mux_audio, mix_audio, concat_videos,
-    burn_subtitle, image_to_video,
+    burn_subtitle, image_to_video, probe_video_info, extract_frames,
 )
 from .subtitle import build_srt, shots_to_srt_entries
 from .bgm import pick_bgm, dominant_emotion
@@ -27,7 +27,7 @@ def clamp_shot_duration(d, default: int = 5) -> int:
 
 __all__ = [
     "probe_duration", "mux_audio", "mix_audio", "concat_videos",
-    "burn_subtitle", "image_to_video",
+    "burn_subtitle", "image_to_video", "probe_video_info", "extract_frames",
     "build_srt", "shots_to_srt_entries",
     "pick_bgm", "dominant_emotion",
     "encrypt", "decrypt", "mask",

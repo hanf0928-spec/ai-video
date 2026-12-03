@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import functools
+import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Iterable
 
@@ -329,6 +331,78 @@ def burn_subtitle(video: str, srt_path: str, output: str) -> str:
     ]
     _run(cmd)
     return str(output)
+
+
+def probe_video_info(path: str | Path) -> dict:
+    """返回视频基本信息：duration(秒)/width/height/fps/size_bytes/has_audio。
+
+    用于「模型对比」结果分析——给 LLM 的元数据（时长、分辨率、是否含音轨、文件大小），
+    探测失败的字段用默认值兜底，不抛异常。
+    """
+    info: dict = {"duration": 0.0, "width": 0, "height": 0, "fps": 0.0, "size_bytes": 0, "has_audio": False}
+    p = Path(path)
+    try:
+        info["size_bytes"] = p.stat().st_size
+    except OSError:
+        pass
+    r = subprocess.run(
+        [
+            _ffprobe_bin(), "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+            "-of", "json",
+            str(path),
+        ],
+        capture_output=True, text=True,
+    )
+    if r.returncode == 0:
+        try:
+            data = json.loads(r.stdout)
+            fmt = data.get("format") or {}
+            streams = data.get("streams") or []
+            if streams:
+                s = streams[0]
+                info["width"] = int(s.get("width") or 0)
+                info["height"] = int(s.get("height") or 0)
+                rfr = s.get("r_frame_rate") or "0/1"
+                try:
+                    num, den = rfr.split("/")
+                    info["fps"] = round(float(num) / float(den), 2) if float(den) else 0.0
+                except (ValueError, ZeroDivisionError):
+                    pass
+            info["duration"] = float(fmt.get("duration") or 0.0)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"probe_video_info parse failed: {e}")
+    if not info["duration"]:
+        info["duration"] = probe_duration(path)
+    info["has_audio"] = _has_audio_stream(path)
+    return info
+
+
+def extract_frames(path: str | Path, n: int = 4, out_dir: str | Path | None = None) -> list[str]:
+    """从视频中均匀抽取 n 帧，保存为 jpg，返回文件路径列表。
+
+    用于「模型对比」把生成结果的关键帧喂给视觉大模型做画质/角色一致性/环境细节分析。
+    """
+    duration = probe_duration(path)
+    if duration <= 0:
+        duration = 5.0
+    out_dir = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="cmp_frames_"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frames: list[str] = []
+    for i in range(n):
+        ts = duration * (i + 0.5) / n
+        dst = out_dir / f"frame_{i:02d}.jpg"
+        cmd = [
+            _ffmpeg_bin(), "-y", "-ss", f"{ts:.2f}", "-i", str(path),
+            "-frames:v", "1", "-q:v", "2", str(dst),
+        ]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode == 0 and dst.exists():
+            frames.append(str(dst))
+        else:
+            logger.warning(f"extract_frames failed at ts={ts:.2f}: {r.stderr[-300:]}")
+    return frames
 
 
 def image_to_video(image: str, duration: float, output: str, *, fps: int = 24) -> str:

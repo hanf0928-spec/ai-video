@@ -1,14 +1,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  Button, Card, Checkbox, Col, Form, Input, InputNumber, Progress,
-  Row, Select, Space, Typography, Upload, message,
+  Alert, Button, Card, Checkbox, Col, Descriptions, Form, Input, InputNumber,
+  Progress, Row, Select, Space, Tag, Typography, Upload, message,
 } from 'antd'
-import { ExperimentOutlined, UploadOutlined } from '@ant-design/icons'
+import { ExperimentOutlined, TrophyOutlined, UploadOutlined } from '@ant-design/icons'
 import { compareGenerate, openJobWS, uploadCompareImage } from '../api'
 import type { Job } from '../types'
 
-const { Title, Text } = Typography
+const { Title, Text, Paragraph } = Typography
 const { TextArea } = Input
 
 const BACKEND_LABEL: Record<string, { name: string; color: string }> = {
@@ -16,14 +16,28 @@ const BACKEND_LABEL: Record<string, { name: string; color: string }> = {
   magi2: { name: 'MAGI-2 (Sand AI)', color: '#722ed1' },
 }
 
+const DIMENSION_LABEL: Record<string, string> = {
+  video_quality: '视频质量',
+  character_consistency: '角色形象',
+  environment_detail: '环境细节',
+  audio: '背景配音',
+  generation_time: '耗时长度',
+}
+
 const RATIO_OPTIONS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].map((v) => ({ value: v, label: v }))
 
-type SlotState = {
-  backend: string
-  job?: Job
-  progress: number
-  message?: string
+type Slot = {
   status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled'
+  progress?: number
+  message?: string
+  video_url?: string
+  elapsed_seconds?: number
+}
+
+function winnerLabel(key?: string): string {
+  if (!key) return ''
+  if (key === 'tie') return '打平'
+  return BACKEND_LABEL[key]?.name || key
 }
 
 export default function ComparePage() {
@@ -32,12 +46,10 @@ export default function ComparePage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [slots, setSlots] = useState<Record<string, SlotState>>({})
-  const wsRefs = useRef<Record<string, WebSocket>>({})
+  const [job, setJob] = useState<Job | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
 
-  useEffect(() => () => {
-    Object.values(wsRefs.current).forEach((ws) => ws.close())
-  }, [])
+  useEffect(() => () => { wsRef.current?.close() }, [])
 
   const onUploadImage = async (file: File) => {
     setUploading(true)
@@ -67,67 +79,55 @@ export default function ComparePage() {
       return
     }
 
-    Object.values(wsRefs.current).forEach((ws) => ws.close())
-    wsRefs.current = {}
-
-    const initSlots: Record<string, SlotState> = {}
-    backends.forEach((b) => {
-      initSlots[b] = { backend: b, progress: 0, status: 'pending', message: '提交中...' }
-    })
-    setSlots(initSlots)
+    wsRef.current?.close()
+    setJob(null)
     setSubmitting(true)
     try {
-      const jobs: Job[] = await compareGenerate({
+      const j: Job = await compareGenerate({
         prompt: values.prompt,
         image_path: imagePath,
         duration: values.duration || 5,
         aspect_ratio: values.aspect_ratio || '16:9',
         backends,
       })
-      // 后端按 body.backends 顺序逐个创建 Job，返回顺序与 backends 一一对应
-      jobs.forEach((job, idx) => {
-        const backend = backends[idx]
-        setSlots((p) => ({ ...p, [backend]: { ...p[backend], job, status: job.status as any } }))
-        const ws = openJobWS(job.id, (snap) => {
-          setSlots((p) => ({
-            ...p,
-            [backend]: {
-              ...p[backend],
-              progress: snap.progress ?? p[backend]?.progress ?? 0,
-              message: snap.message,
-              status: snap.status,
-              job: { ...(p[backend]?.job || job), ...snap },
-            },
-          }))
-          if (snap.status === 'success') {
-            message.success(`${BACKEND_LABEL[backend]?.name || backend} 生成完成`)
-          } else if (snap.status === 'failed') {
-            message.error(`${BACKEND_LABEL[backend]?.name || backend} 生成失败：${snap.message || ''}`)
-          }
-        })
-        wsRefs.current[backend] = ws
+      setJob(j)
+      const ws = openJobWS(j.id, (snap) => {
+        setJob((prev) => (prev ? { ...prev, ...snap } : ({ id: j.id, ...snap } as Job)))
+        if (snap.status === 'success') {
+          message.success('对比生成与分析已完成')
+        } else if (snap.status === 'failed' && snap.stage !== 'generating') {
+          message.error(`任务失败：${snap.message || ''}`)
+        }
       })
+      wsRef.current = ws
     } catch (e: any) {
       message.error(e.message || '提交失败')
-      setSlots({})
     } finally {
       setSubmitting(false)
     }
   }
 
-  const hasSlots = Object.keys(slots).length > 0
+  const slots: Record<string, Slot> = job?.result?.slots || {}
+  const analysis = job?.result?.analysis
+  const backendKeys = Object.keys(slots)
+  const showResults = backendKeys.length > 0
+
+  const dimensionKeys = analysis && !analysis.error ? Object.keys(analysis.dimensions || {}) : []
 
   return (
     <div style={{ maxWidth: 1200 }}>
       <Title level={3} style={{ color: '#fff' }}>
         <ExperimentOutlined /> 模型对比（H3 vs MAGI-2）
       </Title>
-      <Text type="secondary">同一个提示词（可选同一张首帧参考图）同时投递给两个模型并发推理，结果并排展示，方便直观对比效果。</Text>
+      <Text type="secondary">
+        同一个提示词（可选同一张首帧参考图）同时投递给多个模型并发推理；全部生成完成后自动调用视觉大模型，
+        从视频质量、角色形象、环境细节、背景配音、耗时长度五个维度产出对比分析报告。
+      </Text>
 
       <Card style={{ marginTop: 16, marginBottom: 16 }}>
         <Form form={form} layout="vertical" initialValues={{ duration: 5, aspect_ratio: '16:9', backends: ['hailuo', 'magi2'] }}>
           <Form.Item label="提示词" name="prompt" rules={[{ required: true, message: '请输入提示词' }]}>
-            <TextArea rows={4} placeholder="输入视频生成提示词，两个模型会使用完全相同的提示词同时生成，便于对比效果" />
+            <TextArea rows={4} placeholder="输入视频生成提示词，所有选中的模型会使用完全相同的提示词同时生成，便于对比效果" />
           </Form.Item>
           <Row gutter={16}>
             <Col xs={24} sm={8}>
@@ -151,7 +151,7 @@ export default function ComparePage() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item label="首帧参考图（可选，两模型将各自作为图生视频首帧使用）">
+          <Form.Item label="首帧参考图（可选，各模型将各自作为图生视频首帧使用）">
             <Space align="center">
               <Upload beforeUpload={(f) => onUploadImage(f)} showUploadList={false} accept="image/*">
                 <Button icon={<UploadOutlined />} loading={uploading}>上传参考图</Button>
@@ -170,34 +170,89 @@ export default function ComparePage() {
         </Form>
       </Card>
 
-      {hasSlots && (
-        <Row gutter={16}>
-          {Object.values(slots).map((slot) => {
-            const info = BACKEND_LABEL[slot.backend] || { name: slot.backend, color: '#999' }
-            const videoUrl = slot.job?.result?.video_url
-            return (
-              <Col xs={24} md={12} key={slot.backend}>
-                <Card
-                  title={<span style={{ color: info.color }}>{info.name}</span>}
-                  style={{ marginBottom: 16, minHeight: 320 }}
-                >
-                  {slot.status === 'success' && videoUrl ? (
-                    <video src={videoUrl} controls style={{ width: '100%', borderRadius: 4, background: '#000' }} />
-                  ) : slot.status === 'failed' ? (
-                    <Text type="danger">生成失败：{slot.message}</Text>
-                  ) : slot.status === 'cancelled' ? (
-                    <Text type="secondary">已取消</Text>
-                  ) : (
-                    <>
-                      <Progress percent={Math.round((slot.progress || 0) * 100)} status="active" />
-                      <Text type="secondary" style={{ fontSize: 12 }}>{slot.message || '等待中...'}</Text>
-                    </>
-                  )}
-                </Card>
-              </Col>
+      {showResults && (
+        <>
+          <Row gutter={16}>
+            {backendKeys.map((backend) => {
+              const slot = slots[backend]
+              const info = BACKEND_LABEL[backend] || { name: backend, color: '#999' }
+              return (
+                <Col xs={24} md={12} key={backend}>
+                  <Card
+                    title={<span style={{ color: info.color }}>{info.name}</span>}
+                    extra={slot.elapsed_seconds != null && <Tag>耗时 {slot.elapsed_seconds}s</Tag>}
+                    style={{ marginBottom: 16, minHeight: 320 }}
+                  >
+                    {slot.status === 'success' && slot.video_url ? (
+                      <video src={slot.video_url} controls style={{ width: '100%', borderRadius: 4, background: '#000' }} />
+                    ) : slot.status === 'failed' ? (
+                      <Text type="danger">生成失败：{slot.message}</Text>
+                    ) : slot.status === 'cancelled' ? (
+                      <Text type="secondary">已取消</Text>
+                    ) : (
+                      <>
+                        <Progress percent={Math.round((slot.progress || 0) * 100)} status="active" />
+                        <Text type="secondary" style={{ fontSize: 12 }}>{slot.message || '等待中...'}</Text>
+                      </>
+                    )}
+                  </Card>
+                </Col>
+              )
+            })}
+          </Row>
+
+          {job?.stage === 'analyzing' && (
+            <Alert type="info" showIcon message="所有视频已生成，正在用视觉大模型分析对比结果..." style={{ marginBottom: 16 }} />
+          )}
+
+          {analysis && (
+            analysis.error ? (
+              <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} style={{ marginBottom: 16 }} />
+            ) : (
+              <Card
+                title={<Space><TrophyOutlined style={{ color: '#faad14' }} /> AI 对比分析报告</Space>}
+                style={{ marginBottom: 16 }}
+              >
+                <Alert
+                  type="success"
+                  showIcon
+                  message={`综合推荐：${winnerLabel(analysis.overall_winner)}`}
+                  description={analysis.summary}
+                  style={{ marginBottom: 16 }}
+                />
+                <Descriptions bordered column={1} size="small">
+                  {dimensionKeys.map((dimKey) => {
+                    const dim = analysis.dimensions[dimKey] || {}
+                    return (
+                      <Descriptions.Item
+                        key={dimKey}
+                        label={
+                          <Space>
+                            {DIMENSION_LABEL[dimKey] || dimKey}
+                            {dim.winner && <Tag color="gold">{winnerLabel(dim.winner)} 更优</Tag>}
+                          </Space>
+                        }
+                      >
+                        <Space direction="vertical" style={{ width: '100%' }}>
+                          {backendKeys.map((backend) => (
+                            dim[backend] ? (
+                              <Paragraph key={backend} style={{ margin: 0 }}>
+                                <Text strong style={{ color: BACKEND_LABEL[backend]?.color }}>
+                                  {BACKEND_LABEL[backend]?.name || backend}：
+                                </Text>
+                                {dim[backend]}
+                              </Paragraph>
+                            ) : null
+                          ))}
+                        </Space>
+                      </Descriptions.Item>
+                    )
+                  })}
+                </Descriptions>
+              </Card>
             )
-          })}
-        </Row>
+          )}
+        </>
       )}
     </div>
   )

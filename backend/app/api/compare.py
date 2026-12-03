@@ -1,8 +1,9 @@
 
-"""模型对比：同一提示词同时投递给多个视频生成后端，并排展示结果。
+"""模型对比：同一提示词同时投递给多个视频生成后端，并发生成后再用视觉大模型汇总对比分析。
 
-与分镜/剧集无关，不依赖 Shot/Episode/Project，纯粹"prompt(+可选首帧图) -> 多个后端各自生成一段视频"。
-每个 backend 各建一个独立 Job + Celery task，前端分别用各自 job_id 连 /jobs/ws/{job_id} 监听进度。
+与分镜/剧集无关，不依赖 Shot/Episode/Project，纯粹"prompt(+可选首帧图) -> 多个后端并发生成
+-> 汇总进同一个 Job"。前端只需用这一个 job_id 连 /jobs/ws/{job_id} 即可监听所有后端的进度，
+并在全部完成后拿到 Job.result.analysis 里的多维度对比报告。
 """
 from __future__ import annotations
 
@@ -40,23 +41,18 @@ def upload_compare_image(file: UploadFile = File(...)):
     return {"image_path": str(dst)}
 
 
-@router.post("/generate", response_model=list[JobOut])
+@router.post("/generate", response_model=JobOut)
 def compare_generate(body: CompareGenerateRequest, db: Session = Depends(get_db)):
-    """为每个选中的后端各建一个独立 Job + Celery task 并发执行，返回的 Job 顺序与 body.backends 一致。"""
+    """创建一个汇总 Job：内部并发投递给所有选中后端，完成后自动调用 LLM 产出对比报告。"""
     if not body.backends:
         raise HTTPException(400, "backends 不能为空")
 
-    jobs: list[Job] = []
-    for backend in body.backends:
-        payload = body.model_dump()
-        payload["backend"] = backend
-        job = Job(type="compare_generate", status="pending", payload=payload)
-        db.add(job); db.commit(); db.refresh(job)
+    job = Job(type="compare_generate", status="pending", payload=body.model_dump())
+    db.add(job); db.commit(); db.refresh(job)
 
-        async_result = task_compare_generate.delay(
-            job.id, backend, body.prompt, body.image_path, body.duration, body.aspect_ratio,
-        )
-        job.celery_task_id = async_result.id
-        db.add(job); db.commit(); db.refresh(job)
-        jobs.append(job)
-    return jobs
+    async_result = task_compare_generate.delay(
+        job.id, body.prompt, body.image_path, body.duration, body.aspect_ratio, body.backends,
+    )
+    job.celery_task_id = async_result.id
+    db.add(job); db.commit(); db.refresh(job)
+    return job
