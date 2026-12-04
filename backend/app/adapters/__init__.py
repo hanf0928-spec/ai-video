@@ -25,8 +25,8 @@ VideoBackend = Literal[
     "hailuo", "minimax_h3", "seedance2", "seedance25", "seedance", "magi2",
 ]
 
-# 「模型对比」页固定展示的 4 个模型
-COMPARE_BACKENDS: list[str] = ["hailuo", "minimax_h3", "seedance2", "seedance25"]
+# 「模型对比」页固定展示的 5 个模型（按展示顺序）
+COMPARE_BACKENDS: list[str] = ["magi2", "seedance2", "seedance25", "hailuo", "minimax_h3"]
 
 BACKEND_LABELS: dict[str, str] = {
     "hailuo":     "腾讯H3 (EdgeOne)",

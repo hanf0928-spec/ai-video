@@ -296,8 +296,8 @@ class CompareGenerateRequest(BaseModel):
     duration: int = Field(5, description="时长秒；各后端会各自 clamp 到其允许范围（腾讯H3/官方H3/Seedance2.0: 4~15，Seedance2.5: 4~30，magi-2: 4~30）")
     aspect_ratio: str = Field("16:9", description="画面比例，枚举：21:9/16:9/4:3/1:1/3:4/9:16")
     backends: List[Literal["hailuo", "minimax_h3", "seedance2", "seedance25", "magi2"]] = Field(
-        default_factory=lambda: ["hailuo", "minimax_h3", "seedance2", "seedance25"],
-        description="参与对比的后端列表（默认 4 个：腾讯H3、官方H3、Seedance2.0、Seedance2.5）",
+        default_factory=lambda: ["magi2", "seedance2", "seedance25", "hailuo", "minimax_h3"],
+        description="参与对比的后端列表（默认 5 个：MAGI-2、Seedance2.0、Seedance2.5、腾讯H3、官方H3）",
     )
 
 

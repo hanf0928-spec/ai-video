@@ -19,7 +19,8 @@ const BACKEND_LABEL: Record<string, { name: string; color: string }> = {
   magi2:      { name: 'MAGI-2 (Sand AI)',  color: '#fa8c16' },
 }
 
-const ALL_BACKENDS = ['hailuo', 'minimax_h3', 'seedance2', 'seedance25']
+// 对比顺序：MAGI-2 → Seedance2.0 → Seedance2.5 → 腾讯H3 → 官方H3
+const ALL_BACKENDS = ['magi2', 'seedance2', 'seedance25', 'hailuo', 'minimax_h3']
 
 const DIMENSION_LABEL: Record<string, string> = {
   video_quality: '视频质量',
@@ -179,7 +180,7 @@ export default function ComparePage() {
               const slot = slots[backend]
               const info = BACKEND_LABEL[backend] || { name: backend, color: '#999' }
               return (
-                <Col xs={24} md={12} key={backend}>
+                <Col xs={24} md={12} xl={8} key={backend}>
                   <Card
                     title={<span style={{ color: info.color }}>{info.name}</span>}
                     extra={slot.elapsed_seconds != null && <Tag>耗时 {slot.elapsed_seconds}s</Tag>}

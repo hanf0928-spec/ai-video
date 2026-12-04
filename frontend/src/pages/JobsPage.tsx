@@ -578,7 +578,7 @@ function CompareResult({ job }: { job: Job }) {
           const slot = slots[backend]
           const info = COMPARE_BACKEND_LABEL[backend] || { name: backend, color: '#999' }
           return (
-            <Col xs={24} md={12} key={backend}>
+            <Col xs={24} md={12} xl={8} key={backend}>
               <Card
                 title={<span style={{ color: info.color }}>{info.name}</span>}
                 extra={slot.elapsed_seconds != null && <Tag>耗时 {slot.elapsed_seconds}s</Tag>}
