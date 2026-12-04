@@ -49,9 +49,26 @@ if [ "$(uname -s)" = "Linux" ] && [ "$TOTAL_MEM_MB" -lt 3072 ] && [ "$AUTO_SWAP"
 fi
 
 # -------- 安装依赖 --------
-if [ ! -d node_modules ]; then
-  info "安装 npm 依赖"
-  npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+# 不只看 node_modules 是否存在：锁文件变更（新增/升级依赖）后必须重装，
+# 否则部署机上跑的是旧依赖树，产物与源码不匹配。
+# shellcheck source=lib/npm_deps.sh
+. "$ROOT/scripts/lib/npm_deps.sh"
+
+if npm_deps_needs_install "$ROOT/frontend"; then
+  if [ -f package-lock.json ]; then
+    info "安装 npm 依赖（npm ci，按锁文件精确还原）"
+    if npm ci --no-audit --no-fund; then
+      npm_deps_write_stamp "$ROOT/frontend"
+    else
+      warn "npm ci 失败（锁文件与 package.json 可能不一致），回退 npm install"
+      npm install --no-audit --no-fund && npm_deps_write_stamp "$ROOT/frontend"
+    fi
+  else
+    info "安装 npm 依赖（无锁文件，使用 npm install）"
+    npm install --no-audit --no-fund
+  fi
+else
+  info "依赖已是最新，跳过安装"
 fi
 
 # -------- 选择构建命令 --------

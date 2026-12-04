@@ -41,13 +41,20 @@ ln -sfn "$ROOT/comfyui_fork/custom_nodes/ai_manga_suite" \
          "$ROOT/comfyui_fork/ComfyUI/custom_nodes/ai_manga_suite"
 
 echo "==> 6. 前端依赖"
+# 仓库只提供 package-lock.json，因此统一走 npm，避免 pnpm/yarn 生成第二套
+# 锁文件、绕过受版本管理的 npm 锁文件导致依赖漂移。
+# shellcheck source=lib/npm_deps.sh
+. "$ROOT/scripts/lib/npm_deps.sh"
 cd frontend
-if command -v pnpm >/dev/null 2>&1; then
-  pnpm install
-elif command -v yarn >/dev/null 2>&1; then
-  yarn install
+if npm_deps_needs_install "$ROOT/frontend"; then
+  if [ -f package-lock.json ]; then
+    npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+  else
+    npm install --no-audit --no-fund
+  fi
+  npm_deps_write_stamp "$ROOT/frontend"
 else
-  npm install
+  echo "   依赖已是最新，跳过安装"
 fi
 cd "$ROOT"
 
