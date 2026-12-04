@@ -30,11 +30,22 @@ from ..utils.crypto import decrypt, encrypt, mask
 # field: (type, is_secret, default, description)
 PROVIDER_SCHEMA: dict[str, dict[str, dict]] = {
     "hailuo": {
-        # EdgeOne Makers Model Pro 网关 + Minimax H3 (V1.2)
+        # EdgeOne Makers Model Pro 网关 + Minimax H3 (V1.4)
         "api_key":  {"type": "string", "secret": True,  "default": "", "desc": "EdgeOne 网关 API Key"},
         "base_url": {"type": "string", "secret": False, "default": "", "desc": "EdgeOne 网关域名（$AI_GATEWAY_BASE_URL，不带尾部 /）"},
         "public_base_url": {"type": "string", "secret": False, "default": "", "desc": "本服务公网基础 URL（例如 http://1.2.3.4 或 https://your-domain.com）。pipeline 的首帧本地图片会通过 /static/outputs/... 拼接为公网 URL 后送给海螺。不填则无法启用 I2V。"},
         "model":    {"type": "string", "secret": False, "default": "MiniMax-H3", "desc": "模型标识（仅记录，实际由网关路由）"},
+        "variant":  {
+            "type": "string", "secret": False, "default": "medium-ir",
+            "desc": "模型版本（V1.4 请求路径后缀）：满血版 = BF16 完整精度；IR = 提示词优化",
+            "options": [
+                {"value": "medium-ir", "label": "满血版 + IR（完整精度+提示词优化，推荐）"},
+                {"value": "medium",    "label": "满血版（BF16 完整精度）"},
+                {"value": "fast-ir",   "label": "提速版 + IR（快约40%+提示词优化）"},
+                {"value": "fast",      "label": "提速版（快约40%）"},
+                {"value": "default",   "label": "默认版（现有路径）"},
+            ],
+        },
         "default_duration":    {"type": "int",    "secret": False, "default": 5,     "desc": "默认时长秒（4~15）"},
         "default_resolution":  {"type": "string", "secret": False, "default": "768P", "desc": "分辨率：480P / 720P / 768P"},
         "default_ratio":       {"type": "string", "secret": False, "default": "16:9", "desc": "T2VA 比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16 / adaptive"},
@@ -253,7 +264,8 @@ async def test_connection(provider: str) -> tuple[bool, str]:
                 )
                 # 401/403 表示密钥无效；其他（包括 404/400）视为网关联通 + 鉴权通过
                 ok = r.status_code not in (401, 403)
-                msg = f"HTTP {r.status_code}"
+                variant = str(cfg.get("variant") or "medium-ir")
+                msg = f"HTTP {r.status_code}；当前版本 variant={variant}"
                 if ok and r.status_code >= 400:
                     msg += " (凭证已验证，探测 task 不存在属正常)"
 

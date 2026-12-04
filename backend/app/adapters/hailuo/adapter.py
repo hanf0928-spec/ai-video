@@ -1,10 +1,14 @@
 """Minimax H3 (海螺03) video generation adapter.
 
-对接 EdgeOne Makers Model Pro 网关的 Minimax H3 接口（V1.2）。
+对接 EdgeOne Makers Model Pro 网关的 Minimax H3 接口（V1.4）。
 
-Endpoints:
-  POST ${AI_GATEWAY_BASE_URL}/minimax/v2/video_generation   -> submit task
-  GET  ${AI_GATEWAY_BASE_URL}/minimax/query/{task_id}       -> poll status
+Endpoints（V1.4 「1.1 模型版本与请求路径」——入参完全一致，仅创建任务路径不同）:
+  POST ${AI_GATEWAY_BASE_URL}/minimax/v2/video_generation            -> 默认版
+  POST ${AI_GATEWAY_BASE_URL}/minimax/v2/video_generation/fast       -> 提速版（快约40%）
+  POST ${AI_GATEWAY_BASE_URL}/minimax/v2/video_generation/medium     -> 满血版（BF16 完整精度）
+  POST ${AI_GATEWAY_BASE_URL}/minimax/v2/video_generation/fast-ir    -> 提速版 + IR 提示词优化
+  POST ${AI_GATEWAY_BASE_URL}/minimax/v2/video_generation/medium-ir  -> 满血版 + IR 提示词优化（本服务默认）
+  GET  ${AI_GATEWAY_BASE_URL}/minimax/query/{task_id}                -> poll status（三种版本共用）
 
 鉴权:
   Authorization: Bearer $AI_GATEWAY_API_KEY
@@ -35,10 +39,30 @@ from ...services.config_service import ensure_configured
 from ..base import VideoAdapter, VideoGenRequest, VideoGenResult
 
 
-# PDF V1.2: duration 范围 4~15 秒；ratio 枚举；resolution 三挡
+# PDF V1.4: duration 范围 4~15 秒；ratio 枚举；resolution 三挡
 _ALLOWED_RATIOS = {"adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
 _ALLOWED_RESOLUTIONS = {"480P", "720P", "768P"}
 _DURATION_MIN, _DURATION_MAX = 4, 15
+
+# PDF V1.4 §1.1 模型版本 → 创建任务路径后缀
+#   medium   = 满血版（BF16 完整精度）
+#   -ir      = 在对应版本基础上增加提示词优化（IR）
+VARIANT_PATHS: dict[str, str] = {
+    "default":   "",
+    "fast":      "/fast",
+    "medium":    "/medium",
+    "fast-ir":   "/fast-ir",
+    "medium-ir": "/medium-ir",
+}
+DEFAULT_VARIANT = "medium-ir"
+
+VARIANT_LABELS: dict[str, str] = {
+    "default":   "默认版",
+    "fast":      "提速版（快约40%）",
+    "medium":    "满血版（BF16 完整精度）",
+    "fast-ir":   "提速版+IR（提示词优化）",
+    "medium-ir": "满血版+IR（完整精度+提示词优化）",
+}
 
 
 class HailuoAdapter(VideoAdapter):
@@ -49,6 +73,7 @@ class HailuoAdapter(VideoAdapter):
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         model: Optional[str] = None,
+        variant: Optional[str] = None,
         **_: Any,  # 向后兼容：旧的 group_id 等参数被忽略
     ):
         # 配置来源：仅从 UI 配置的 DB 读取；.env 中的对应字段被忽略。
@@ -63,6 +88,8 @@ class HailuoAdapter(VideoAdapter):
         # 本服务公网基础 URL（用于把本地 image_path 拼成公网 URL 喂给海螺）
         self.public_base_url = (cfg.get("public_base_url") or "").rstrip("/")
         self.model = model or cfg.get("model") or "MiniMax-H3"
+        # V1.4：模型版本 default / fast / medium / fast-ir / medium-ir（默认满血版+IR）
+        self.variant = self._normalize_variant(variant or cfg.get("variant"))
         self._default_duration = int(cfg.get("default_duration") or 5)
         self._default_resolution = str(cfg.get("default_resolution") or "768P")
         self._default_ratio = str(cfg.get("default_ratio") or "16:9")
@@ -99,6 +126,21 @@ class HailuoAdapter(VideoAdapter):
         except (TypeError, ValueError):
             v = default
         return max(_DURATION_MIN, min(_DURATION_MAX, v))
+
+    @staticmethod
+    def _normalize_variant(v: Any) -> str:
+        """把配置/入参归一化为合法 variant key；非法值回退到默认（满血版+IR）。"""
+        s = str(v or "").strip().lower()
+        if s in VARIANT_PATHS:
+            return s
+        if s and s != DEFAULT_VARIANT:
+            logger.warning(f"[Hailuo] 未知 variant='{v}'，回退到 {DEFAULT_VARIANT}")
+        return DEFAULT_VARIANT
+
+    @property
+    def submit_url(self) -> str:
+        """V1.4：创建任务路径随模型版本变化，查询路径不变。"""
+        return f"{self.base_url}/minimax/v2/video_generation{VARIANT_PATHS[self.variant]}"
 
     def _normalize_ratio(self, ratio: Optional[str]) -> str:
         r = (ratio or self._default_ratio or "16:9").strip()
@@ -258,7 +300,9 @@ class HailuoAdapter(VideoAdapter):
                 break
 
         logger.info(
-            "[Hailuo] submit prompt='%s...' duration=%s resolution=%s roles=%s first_frame=%s",
+            "[Hailuo] submit variant=%s(%s) prompt='%s...' duration=%s resolution=%s roles=%s first_frame=%s",
+            self.variant,
+            VARIANT_LABELS.get(self.variant, ""),
             (req.prompt or "")[:60],
             payload["duration"],
             payload["resolution"],
@@ -266,13 +310,13 @@ class HailuoAdapter(VideoAdapter):
             (first_frame_url[:100] + "...") if len(first_frame_url) > 100 else first_frame_url,
         )
 
-        url = f"{self.base_url}/minimax/v2/video_generation"
+        url = self.submit_url
         r = await self._client.post(url, headers=self._headers(), json=payload)
         if r.status_code != 200:
             # PDF 排障建议：保留 EO-LOG-UUID 和 request_id
             eo_log = r.headers.get("EO-LOG-UUID") or r.headers.get("eo-log-uuid") or ""
             raise AdapterError(
-                f"Hailuo submit failed: HTTP {r.status_code} "
+                f"Hailuo submit failed: HTTP {r.status_code} variant={self.variant} "
                 f"EO-LOG-UUID={eo_log} body={r.text[:300]}"
             )
         data = r.json()

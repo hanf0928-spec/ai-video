@@ -1,9 +1,11 @@
 """ComfyUI node that calls Minimax H3 (海螺03) via EdgeOne Makers Model Pro.
 
-⚠️ 新接口（V1.2）要求首帧图片使用公网可访问 URL（不支持 base64 / 本地路径）。
+⚠️ 新接口（V1.4）要求首帧图片使用公网可访问 URL（不支持 base64 / 本地路径）。
    本节点保留 image 输入仅为兼容既有 workflow；实际会要求用户额外填写
    first_frame_url。如果不填且用户确实需要图生视频，请改用上游节点将图片
    上传到对象存储后再传 URL。
+
+V1.4 新增「模型版本」：入参一致，仅创建任务路径不同（默认满血版+IR）。
 """
 from __future__ import annotations
 
@@ -34,6 +36,8 @@ class HailuoI2VNode:
                           {"default": "16:9"}),
                 "remove_audio": ("BOOLEAN", {"default": False}),
                 "model": ("STRING", {"default": "MiniMax-H3"}),
+                "variant": (["medium-ir", "medium", "fast-ir", "fast", "default"],
+                            {"default": "medium-ir"}),
                 "seed": ("INT", {"default": 0}),
             },
         }
@@ -56,6 +60,7 @@ class HailuoI2VNode:
         ratio: str = "16:9",
         remove_audio: bool = False,
         model: str = "MiniMax-H3",
+        variant: str = "medium-ir",
         seed: int = 0,
     ):
         key = api_key or os.environ.get("HAILUO_API_KEY", "")
@@ -76,7 +81,7 @@ class HailuoI2VNode:
                 "Add `/path/to/project/backend` to PYTHONPATH, or install as package."
             ) from e
 
-        adapter = HailuoAdapter(api_key=key, base_url=gw, model=model)
+        adapter = HailuoAdapter(api_key=key, base_url=gw, model=model, variant=variant)
         req = VideoGenRequest(
             prompt=prompt,
             image_url=first_frame_url or None,

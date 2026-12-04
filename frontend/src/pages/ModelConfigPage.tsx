@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import {
   Alert, Badge, Button, Card, Col, Collapse, Divider, Form, Input, InputNumber,
-  Row, Space, Switch, Tag, Tooltip, Typography, message,
+  Row, Select, Space, Switch, Tag, Tooltip, Typography, message,
 } from 'antd'
 import {
   CheckCircleTwoTone, CloseCircleTwoTone, EyeInvisibleOutlined, EyeTwoTone,
@@ -12,7 +12,7 @@ import { http } from '../api'
 
 const { Title, Text, Paragraph } = Typography
 
-type FieldMeta = { type: 'string' | 'int' | 'float'; secret: boolean; default: any; desc?: string }
+type FieldMeta = { type: 'string' | 'int' | 'float'; secret: boolean; default: any; desc?: string; options?: { value: string; label: string }[] }
 type ProviderPublic = {
   provider: string
   enabled: boolean
@@ -160,6 +160,15 @@ function ProviderCard({ data, onSaved }: { data: ProviderPublic; onSaved: () => 
             iconRender={(v) => (v ? <EyeTwoTone /> : <EyeInvisibleOutlined />)}
             autoComplete="off"
           />
+        </Form.Item>
+      )
+    }
+
+    // schema 声明了枚举选项 → 渲染下拉框（如海螺03 的模型版本 variant）
+    if (meta.options && meta.options.length > 0) {
+      return (
+        <Form.Item key={field} label={label} name={field}>
+          <Select options={meta.options} />
         </Form.Item>
       )
     }
