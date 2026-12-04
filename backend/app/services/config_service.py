@@ -59,8 +59,9 @@ PROVIDER_SCHEMA: dict[str, dict[str, dict]] = {
         "model_minimax_h3": {
             "type": "string", "secret": False, "default": "minimax-h3-medium-ir-tx",
             "desc": "官方 H3 的 model ID。可选：minimax-h3（768p/2k）/ minimax-h3-max（480p/768p）/ "
-                    "minimax-h3-tx（默认版）/ minimax-h3-fast-tx（提速，含480p）/ minimax-h3-medium-tx（满血）/ "
-                    "minimax-h3-fast-ir-tx（提速+IR）/ minimax-h3-medium-ir-tx（满血+IR，推荐）",
+                    "minimax-h3-tx（默认版 720p/768p）/ minimax-h3-fast-tx（提速 480p/720p/768p）/ "
+                    "minimax-h3-medium-tx（满血 720p/768p）/ minimax-h3-fast-ir-tx（提速+IR）/ "
+                    "minimax-h3-medium-ir-tx（满血+IR，推荐）。注意：该系列不支持 1080p，系统会自动收敛到允许档位。",
         },
         "model_seedance2": {
             "type": "string", "secret": False, "default": "doubao-seedance-2.0",

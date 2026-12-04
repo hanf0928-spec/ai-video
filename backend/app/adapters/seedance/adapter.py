@@ -60,7 +60,7 @@ class SeedanceAdapter(VideoAdapter):
         mime = "image/jpeg" if p.suffix.lower() in (".jpg", ".jpeg") else "image/png"
         return f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode()}"
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10), reraise=True)
     async def submit(self, req: VideoGenRequest) -> VideoGenResult:
         # 组装 content 列表（text + 可选 image_url）
         content: list[dict] = [

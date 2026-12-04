@@ -39,11 +39,62 @@ from ..base import VideoAdapter, VideoGenRequest, VideoGenResult
 
 DEFAULT_BASE_URL = "https://api.dflop.top"
 
-# 后端 key -> (配置里的 model 字段名, 展示名, 时长下限, 时长上限)
-BACKEND_SPEC: dict[str, tuple[str, str, int, int]] = {
-    "minimax_h3": ("model_minimax_h3", "官方 H3 (MiniMax)", 4, 15),
-    "seedance2":  ("model_seedance2",  "Seedance 2.0",      4, 15),
-    "seedance25": ("model_seedance25", "Seedance 2.5",      4, 30),
+# 具体 model ID -> 该模型允许的交付分辨率档位（小写）
+# 依据 https://model.dflop.top/docs/reference/models 的模型列表。
+# ⚠️ 上游对不支持的档位直接返回 400，所以必须按 model ID 精确校验，
+#    不能只按 backend 粗粒度放行（例如 minimax-h3-medium-ir-tx 只有 720p/768p）。
+MODEL_RESOLUTIONS: dict[str, tuple[str, ...]] = {
+    # ---- MiniMax H3 系列 ----
+    "minimax-h3":             ("768p", "2k"),
+    "minimax-h3-max":         ("480p", "768p"),
+    "minimax-h3-tx":          ("720p", "768p"),
+    "minimax-h3-1014":        ("720p", "768p"),   # tx 的旧 ID 别名
+    "minimax-h3-fast-tx":     ("480p", "720p", "768p"),
+    "minimax-h3-medium-tx":   ("720p", "768p"),
+    "minimax-h3-fast-ir-tx":  ("480p", "720p", "768p"),
+    "minimax-h3-medium-ir-tx": ("720p", "768p"),
+    # ---- Seedance 2.0 系列 ----
+    "doubao-seedance-2.0":          ("480p", "720p", "1080p"),
+    "doubao-seedance-2.0-fast":     ("480p", "720p"),
+    "doubao-seedance-2.0-mini":     ("480p", "720p"),
+    "doubao-seedance-2.0-lite":     ("720p", "1080p"),
+    "doubao-seedance-2.0-fast-lite": ("720p",),
+    "doubao-seedance-2.0-mini-lite": ("720p",),
+    "doubao-seedance-2-0-260128":   ("480p", "720p", "1080p"),
+    "doubao-seedance-2-0-fast-260128": ("480p", "720p"),
+    # ---- Seedance 2.5 系列 ----
+    "doubao-seedance-2.5":      ("480p", "720p", "1080p"),
+    "doubao-seedance-2.5-lite": ("720p", "1080p"),
+}
+
+# 后端 key -> 规格
+#   model_field : 配置里存 model ID 的字段名
+#   label       : 展示名
+#   dur_min/max : 允许时长（秒）
+#   resolutions : 未在 MODEL_RESOLUTIONS 中命中时的兜底档位
+#   default_res : 该后端默认档位（必须为其 model ID 支持的档位）
+BACKEND_SPEC: dict[str, dict] = {
+    "minimax_h3": {
+        "model_field": "model_minimax_h3",
+        "label": "官方 H3 (MiniMax)",
+        "dur_min": 4, "dur_max": 15,
+        "resolutions": ("720p", "768p"),
+        "default_res": "768p",
+    },
+    "seedance2": {
+        "model_field": "model_seedance2",
+        "label": "Seedance 2.0",
+        "dur_min": 4, "dur_max": 15,
+        "resolutions": ("480p", "720p", "1080p"),
+        "default_res": "720p",
+    },
+    "seedance25": {
+        "model_field": "model_seedance25",
+        "label": "Seedance 2.5",
+        "dur_min": 4, "dur_max": 30,
+        "resolutions": ("480p", "720p", "1080p"),
+        "default_res": "720p",
+    },
 }
 
 _ALLOWED_RATIOS = {"adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
@@ -59,15 +110,20 @@ class MaasVideoAdapter(VideoAdapter):
             raise AdapterError(f"MaasVideoAdapter 不支持的 backend: {backend}")
         self.backend = backend
         self.name = backend
-        model_field, self.display_name, self._dur_min, self._dur_max = BACKEND_SPEC[backend]
+        spec = BACKEND_SPEC[backend]
+        self.display_name: str = spec["label"]
+        self._dur_min: int = spec["dur_min"]
+        self._dur_max: int = spec["dur_max"]
+        self._resolutions: tuple[str, ...] = spec["resolutions"]
+        self._default_res: str = spec["default_res"]
 
         cfg = ensure_configured("maas", "api_key")
         self.api_key = cfg.get("api_key") or ""
         self.base_url = (cfg.get("base_url") or DEFAULT_BASE_URL).rstrip("/")
-        self.model = cfg.get(model_field) or ""
+        self.model = cfg.get(spec["model_field"]) or ""
         if not self.model:
             raise AdapterError(
-                f"MaaS 平台未配置 {model_field}（对应「{self.display_name}」的 model ID），"
+                f"MaaS 平台未配置 {spec['model_field']}（对应「{self.display_name}」的 model ID），"
                 f"请到「模型配置」页的「MaaS 平台」卡片填写"
             )
         self.public_base_url = (cfg.get("public_base_url") or "").rstrip("/")
@@ -85,6 +141,30 @@ class MaasVideoAdapter(VideoAdapter):
         if idem_key:
             h["Idempotency-Key"] = idem_key
         return h
+
+    def _allowed_resolutions(self) -> tuple[str, ...]:
+        """按具体 model ID 取允许档位；未知 model ID 回退到后端级默认。"""
+        return MODEL_RESOLUTIONS.get(self.model.lower(), self._resolutions)
+
+    def _normalize_resolution(self, r: str | None) -> str:
+        """按当前 model ID 的允许档位归一化；传错档位上游会直接 400。
+
+        VideoGenRequest.resolution 默认值是 "1080P"，但 minimax-h3-medium-ir-tx 等
+        只支持 720p/768p，直接透传必然失败——这是「官方H3调用报错」的根因。
+        """
+        allowed = self._allowed_resolutions()
+        v = str(r or "").strip().lower()
+        if v in allowed:
+            return v
+        if v and not v.endswith(("p", "k")) and (v + "p") in allowed:
+            return v + "p"
+        fallback = self._default_res if self._default_res in allowed else allowed[0]
+        if v:
+            logger.warning(
+                f"[{self.name}] 模型 {self.model} 不支持分辨率 '{v}'，已回退到 {fallback}"
+                f"（该模型支持：{', '.join(allowed)}）"
+            )
+        return fallback
 
     def _clamp_duration(self, d: Any) -> int:
         try:
@@ -177,9 +257,8 @@ class MaasVideoAdapter(VideoAdapter):
             "content": self._build_content(req),
             "duration": self._clamp_duration(req.duration),
         }
-        if req.resolution:
-            # 平台/上游只认小写档位（720p / 1080p / 768p / 2k）
-            payload["resolution"] = str(req.resolution).strip().lower()
+        # 分辨率按该模型允许档位归一化（传错上游直接 400，这是官方H3 报错的主因）
+        payload["resolution"] = self._normalize_resolution(req.resolution)
         ratio = (req.aspect_ratio or self._default_ratio or "16:9").strip()
         if ratio in _ALLOWED_RATIOS:
             payload["ratio"] = ratio
@@ -204,7 +283,7 @@ class MaasVideoAdapter(VideoAdapter):
         return "manga-" + hashlib.sha256(raw).hexdigest()[:40]
 
     # ---------- submit ----------
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10), reraise=True)
     async def submit(self, req: VideoGenRequest) -> VideoGenResult:
         payload = self._build_payload(req)
         idem = self._idempotency_key(payload)

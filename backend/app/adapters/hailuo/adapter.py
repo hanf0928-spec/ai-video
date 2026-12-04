@@ -288,7 +288,7 @@ class HailuoAdapter(VideoAdapter):
         return payload
 
     # ---------- submit ----------
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10), reraise=True)
     async def submit(self, req: VideoGenRequest) -> VideoGenResult:
         payload = self._build_payload(req)
 

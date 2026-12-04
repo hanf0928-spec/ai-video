@@ -98,7 +98,7 @@ def task_manga2anime(self, job_id: str, upload_id: str, project_id: str, params:
         _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
     except Exception as e:
         logger.exception(f"manga2anime job {job_id} failed")
-        _update_job(job_id, status="failed", message=str(e))
+        _update_job(job_id, status="failed", message=_unwrap_error(e))
         raise
 
 
@@ -216,8 +216,46 @@ def task_generate_shot(self, job_id: str, shot_id: str, backend: str, extra: dic
             if shot and shot.status != "failed":
                 shot.status = "failed"
                 db.add(shot); db.commit()
-        _update_job(job_id, status="failed", message=str(e))
+        _update_job(job_id, status="failed", message=_unwrap_error(e))
         raise
+
+
+def _unwrap_error(e: Exception) -> str:
+    """把 tenacity.RetryError / ExceptionGroup 等包装异常拆开，返回最内层可读的错误信息。
+
+    tenacity 默认在重试耗尽后抛 RetryError，其 msg 只有
+    "RetryError[<Future ... raised AdapterError>]"，把真正的 HTTP 状态和响应体全吞掉，
+    导致前端只能看到毫无信息量的报错。这里递归取出 root cause。
+    """
+    seen = 0
+    cur: BaseException | None = e
+    while cur is not None and seen < 10:
+        seen += 1
+        # tenacity.RetryError 提供 last_attempt
+        attempt = getattr(cur, "last_attempt", None)
+        if attempt is not None:
+            inner = attempt.exception()
+            if inner is not None:
+                cur = inner
+                continue
+        # ExceptionGroup / BaseExceptionGroup
+        sub = getattr(cur, "exceptions", None)
+        if sub:
+            cur = sub[0]
+            continue
+        # stdlib 的 __cause__ / __context__
+        if cur.__cause__ is not None:
+            cur = cur.__cause__
+            continue
+        if cur.__context__ is not None and cur.__context__ is not cur:
+            cur = cur.__context__
+            continue
+        break
+    text = str(cur) if cur is not None else str(e)
+    # 有些异常 str() 为空，退化到类名
+    if not text.strip():
+        text = type(cur).__name__ if cur is not None else type(e).__name__
+    return text
 
 
 async def _poll_shot_generate(adapter, req, on_progress):
@@ -272,7 +310,7 @@ def task_render_episode(self, job_id: str, episode_id: str, params: dict):
         _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
     except Exception as e:
         logger.exception(f"render_episode job {job_id} failed")
-        _update_job(job_id, status="failed", message=str(e))
+        _update_job(job_id, status="failed", message=_unwrap_error(e))
         raise
 
 
@@ -311,7 +349,7 @@ def task_manga_analyze(self, job_id: str, upload_id: str, project_id: str, param
         _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
     except Exception as e:
         logger.exception(f"manga_analyze job {job_id} failed")
-        _update_job(job_id, status="failed", message=str(e))
+        _update_job(job_id, status="failed", message=_unwrap_error(e))
         raise
 
 
@@ -346,7 +384,7 @@ def task_novel_analyze(self, job_id: str, project_id: str, params: dict):
         _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
     except Exception as e:
         logger.exception(f"novel_analyze job {job_id} failed")
-        _update_job(job_id, status="failed", message=str(e))
+        _update_job(job_id, status="failed", message=_unwrap_error(e))
         raise
 
 
@@ -388,7 +426,7 @@ def task_novel2anime(self, job_id: str, project_id: str, params: dict):
         _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消")
     except Exception as e:
         logger.exception(f"novel2anime job {job_id} failed")
-        _update_job(job_id, status="failed", message=str(e))
+        _update_job(job_id, status="failed", message=_unwrap_error(e))
         raise
 
 
@@ -477,7 +515,7 @@ def task_compare_generate(
             raise
         except Exception as e:  # noqa: BLE001
             logger.exception(f"compare_generate job {job_id} ({backend}) failed")
-            slot.update(status="failed", message=str(e), elapsed_seconds=round(time.monotonic() - t0, 1))
+            slot.update(status="failed", message=_unwrap_error(e), elapsed_seconds=round(time.monotonic() - t0, 1))
             _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
 
     async def _main() -> None:
@@ -511,5 +549,5 @@ def task_compare_generate(
         _update_job(job_id, status="cancelled", stage="cancelled", message="用户已取消", result=snapshot())
     except Exception as e:
         logger.exception(f"compare_generate job {job_id} failed")
-        _update_job(job_id, status="failed", message=str(e), result=snapshot())
+        _update_job(job_id, status="failed", message=_unwrap_error(e), result=snapshot())
         raise
