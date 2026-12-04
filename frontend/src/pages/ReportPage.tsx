@@ -158,17 +158,16 @@ export default function ReportPage() {
           <Empty description="报告不存在或已失效" />
         ) : (
           <Space direction="vertical" size={24} style={{ width: '100%' }}>
-            {/* 结论优先：先给推荐结论与冠军成片 */}
-            {analysis && !analysis.error ? (
+            {/* 结论优先：先给推荐结论与冠军成片；分析失败则整块留空 */}
+            {analysis && !analysis.error && (
               <CompareAnalysisView analysis={analysis} slots={slots} showWinnerVideo />
-            ) : analysis?.error ? (
-              <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} />
-            ) : (
+            )}
+            {data.status !== 'success' && (
               <Alert
                 type="info"
                 showIcon
                 icon={<ClockCircleOutlined />}
-                message={data.status === 'success' ? '该任务没有对比结论' : '对比仍在进行中，稍后刷新即可查看完整结论'}
+                message="对比仍在进行中，稍后刷新即可查看完整结论"
                 action={<Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>}
               />
             )}

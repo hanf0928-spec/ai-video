@@ -217,10 +217,6 @@ export default function ComparePage() {
             </Card>
           )}
 
-          {analysis?.error && (
-            <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} style={{ marginBottom: 16 }} />
-          )}
-
           <Card title="各模型成片" style={{ marginBottom: 16 }}>
             <div style={{ marginTop: 4 }}>
               <CompareVideoGrid slots={slots} columns={8} />

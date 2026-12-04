@@ -179,10 +179,8 @@ export function CompareAnalysisView({
   /** 分享页里把冠军成片放大放到结论正下方，一眼就能看到"凭什么赢" */
   showWinnerVideo?: boolean
 }) {
-  if (!analysis) return null
-  if (analysis.error) {
-    return <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} />
-  }
+  // 分析失败按"没有结论"处理，不向读者抛出内部错误（LLM 405 / 超时等）
+  if (!analysis || analysis.error) return null
   const dimensions = analysis.dimensions || {}
   const dimensionKeys = Object.keys(dimensions)
   const backendKeys = Object.keys(slots)
