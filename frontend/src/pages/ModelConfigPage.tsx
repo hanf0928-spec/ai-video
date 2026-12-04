@@ -24,8 +24,9 @@ type ProviderPublic = {
 }
 
 const PROVIDER_LABEL: Record<string, { icon: string; name: string; desc: string }> = {
-  hailuo:   { icon: '🎥', name: '海螺 03 (MiniMax)', desc: '图生视频云端 API' },
-  seedance: { icon: '🎬', name: 'Seedance 2 (字节)', desc: '图生视频云端 API' },
+  hailuo:   { icon: '🐧', name: '腾讯 H3 (EdgeOne)', desc: '腾讯 EdgeOne 网关版 H3，支持提速/满血 + IR 版本切换' },
+  maas:     { icon: '🎯', name: 'MaaS 平台 (官方H3 / Seedance)', desc: '一份 Key 同时驱动 官方H3、Seedance 2.0、Seedance 2.5（模型 ID 均可配置）' },
+  seedance: { icon: '🎬', name: 'Seedance 2 (Ark 直连)', desc: '火山引擎 Ark 直连（旧版，保留兼容）' },
   magi2:    { icon: '🧪', name: 'MAGI-2 (Sand AI)', desc: '多模态参考生成云端 API（1080p，doubao 直连协议）' },
   llm:      { icon: '🧠', name: 'LLM (OpenAI 兼容)', desc: '分镜脚本生成' },
   tts:      { icon: '🔊', name: 'TTS (MiniMax)',    desc: '角色配音合成' },

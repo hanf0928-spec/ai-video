@@ -12,9 +12,14 @@ const { Title, Text, Paragraph } = Typography
 const { TextArea } = Input
 
 const BACKEND_LABEL: Record<string, { name: string; color: string }> = {
-  hailuo: { name: '海螺 03 (H3 / MiniMax)', color: '#1677ff' },
-  magi2: { name: 'MAGI-2 (Sand AI)', color: '#722ed1' },
+  hailuo:     { name: '腾讯H3 (EdgeOne)',  color: '#1677ff' },
+  minimax_h3: { name: '官方H3 (MiniMax)',  color: '#13c2c2' },
+  seedance2:  { name: 'Seedance 2.0',      color: '#722ed1' },
+  seedance25: { name: 'Seedance 2.5',      color: '#eb2f96' },
+  magi2:      { name: 'MAGI-2 (Sand AI)',  color: '#fa8c16' },
 }
+
+const ALL_BACKENDS = ['hailuo', 'minimax_h3', 'seedance2', 'seedance25']
 
 const DIMENSION_LABEL: Record<string, string> = {
   video_quality: '视频质量',
@@ -125,13 +130,13 @@ export default function ComparePage() {
       </Text>
 
       <Card style={{ marginTop: 16, marginBottom: 16 }}>
-        <Form form={form} layout="vertical" initialValues={{ duration: 5, aspect_ratio: '16:9', backends: ['hailuo', 'magi2'] }}>
+        <Form form={form} layout="vertical" initialValues={{ duration: 5, aspect_ratio: '16:9', backends: ALL_BACKENDS }}>
           <Form.Item label="提示词" name="prompt" rules={[{ required: true, message: '请输入提示词' }]}>
             <TextArea rows={4} placeholder="输入视频生成提示词，所有选中的模型会使用完全相同的提示词同时生成，便于对比效果" />
           </Form.Item>
           <Row gutter={16}>
             <Col xs={24} sm={8}>
-              <Form.Item label="时长（秒）" name="duration" extra="各后端会各自夹到允许范围：海螺03 4~15s，MAGI-2 4~30s">
+              <Form.Item label="时长（秒）" name="duration" extra="各后端会各自夹到允许范围：腾讯H3/官方H3/Seedance2.0 为 4~15s，Seedance2.5 为 4~30s">
                 <InputNumber min={4} max={30} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
@@ -143,10 +148,7 @@ export default function ComparePage() {
             <Col xs={24} sm={8}>
               <Form.Item label="参与对比模型" name="backends" rules={[{ required: true, message: '至少选择一个模型' }]}>
                 <Checkbox.Group
-                  options={[
-                    { label: BACKEND_LABEL.hailuo.name, value: 'hailuo' },
-                    { label: BACKEND_LABEL.magi2.name, value: 'magi2' },
-                  ]}
+                  options={ALL_BACKENDS.map((k) => ({ label: BACKEND_LABEL[k].name, value: k }))}
                 />
               </Form.Item>
             </Col>

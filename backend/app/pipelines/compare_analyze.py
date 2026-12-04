@@ -20,7 +20,13 @@ from ..services.config_service import get_config
 from ..utils import extract_frames, probe_video_info
 
 
-BACKEND_LABEL = {"hailuo": "海螺03 (MiniMax H3)", "magi2": "MAGI-2 (Sand AI)"}
+BACKEND_LABEL = {
+    "hailuo": "腾讯H3 (EdgeOne)",
+    "minimax_h3": "官方H3 (MiniMax)",
+    "seedance2": "Seedance 2.0",
+    "seedance25": "Seedance 2.5",
+    "magi2": "MAGI-2 (Sand AI)",
+}
 
 SYSTEM_PROMPT = """\
 你是一名专业的 AI 视频生成效果评测师。接下来会给你同一个提示词分别投给多个视频生成模型后产出的

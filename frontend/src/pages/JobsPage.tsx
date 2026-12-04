@@ -9,8 +9,11 @@ import type { Job } from '../types'
 const { Title, Text, Paragraph } = Typography
 
 const COMPARE_BACKEND_LABEL: Record<string, { name: string; color: string }> = {
-  hailuo: { name: '海螺 03 (H3 / MiniMax)', color: '#1677ff' },
-  magi2: { name: 'MAGI-2 (Sand AI)', color: '#722ed1' },
+  hailuo:     { name: '腾讯H3 (EdgeOne)', color: '#1677ff' },
+  minimax_h3: { name: '官方H3 (MiniMax)', color: '#13c2c2' },
+  seedance2:  { name: 'Seedance 2.0',     color: '#722ed1' },
+  seedance25: { name: 'Seedance 2.5',     color: '#eb2f96' },
+  magi2:      { name: 'MAGI-2 (Sand AI)', color: '#fa8c16' },
 }
 const COMPARE_DIMENSION_LABEL: Record<string, string> = {
   video_quality: '视频质量',

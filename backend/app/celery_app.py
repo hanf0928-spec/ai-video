@@ -147,9 +147,11 @@ def task_generate_shot(self, job_id: str, shot_id: str, backend: str, extra: dic
         extra = dict(extra or {})
         if not shot_image_url and "aspect_ratio" not in extra:
             extra["aspect_ratio"] = "16:9"
-        if backend == "hailuo" and reference_images and "reference_images" not in extra:
+        # 角色一致性参考图：腾讯H3 与 MaaS 系（官方H3/Seedance2.0/2.5）都支持
+        _REF_CAPABLE = {"hailuo", "minimax_h3", "seedance2", "seedance25", "magi2"}
+        if backend in _REF_CAPABLE and reference_images and "reference_images" not in extra:
             extra["reference_images"] = reference_images
-            logger.info(f"[generate_shot] shot={shot_id} 自动附加 {len(reference_images)} 张角色参考图")
+            logger.info(f"[generate_shot] shot={shot_id} backend={backend} 自动附加 {len(reference_images)} 张角色参考图")
 
         # VideoGenRequest 顶层字段(resolution/aspect_ratio/fps/seed)可按需覆盖；
         # 其余 backend 专属参数(reference_images/remove_audio等)必须放进嵌套的

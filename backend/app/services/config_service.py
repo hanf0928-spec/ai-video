@@ -30,7 +30,7 @@ from ..utils.crypto import decrypt, encrypt, mask
 # field: (type, is_secret, default, description)
 PROVIDER_SCHEMA: dict[str, dict[str, dict]] = {
     "hailuo": {
-        # EdgeOne Makers Model Pro 网关 + Minimax H3 (V1.4)
+        # 腾讯 H3：EdgeOne Makers Model Pro 网关 + Minimax H3 (V1.4)
         "api_key":  {"type": "string", "secret": True,  "default": "", "desc": "EdgeOne 网关 API Key"},
         "base_url": {"type": "string", "secret": False, "default": "", "desc": "EdgeOne 网关域名（$AI_GATEWAY_BASE_URL，不带尾部 /）"},
         "public_base_url": {"type": "string", "secret": False, "default": "", "desc": "本服务公网基础 URL（例如 http://1.2.3.4 或 https://your-domain.com）。pipeline 的首帧本地图片会通过 /static/outputs/... 拼接为公网 URL 后送给海螺。不填则无法启用 I2V。"},
@@ -50,6 +50,31 @@ PROVIDER_SCHEMA: dict[str, dict[str, dict]] = {
         "default_resolution":  {"type": "string", "secret": False, "default": "768P", "desc": "分辨率：480P / 720P / 768P"},
         "default_ratio":       {"type": "string", "secret": False, "default": "16:9", "desc": "T2VA 比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16 / adaptive"},
         "default_remove_audio":{"type": "string", "secret": False, "default": "false", "desc": "是否剥离原生音轨（true/false）"},
+    },
+    "maas": {
+        # MaaS 平台（api.dflop.top）：官方H3 / Seedance 2.0 / Seedance 2.5 共用一套凭据。
+        # 接口：POST /v1/videos/generations 提交，GET /v1/videos/generations/{id} 轮询
+        "api_key":  {"type": "string", "secret": True, "default": "", "desc": "MaaS 平台 API Key（sk-gpushare-* 开头，与聊天端点同一把 Key）"},
+        "base_url": {"type": "string", "secret": False, "default": "https://api.dflop.top", "desc": "MaaS 平台 Base URL（不带尾部 /，不含 /v1）"},
+        "model_minimax_h3": {
+            "type": "string", "secret": False, "default": "minimax-h3-medium-ir-tx",
+            "desc": "官方 H3 的 model ID。可选：minimax-h3（768p/2k）/ minimax-h3-max（480p/768p）/ "
+                    "minimax-h3-tx（默认版）/ minimax-h3-fast-tx（提速，含480p）/ minimax-h3-medium-tx（满血）/ "
+                    "minimax-h3-fast-ir-tx（提速+IR）/ minimax-h3-medium-ir-tx（满血+IR，推荐）",
+        },
+        "model_seedance2": {
+            "type": "string", "secret": False, "default": "doubao-seedance-2.0",
+            "desc": "Seedance 2.0 的 model ID。可选：doubao-seedance-2.0 / doubao-seedance-2.0-fast / "
+                    "doubao-seedance-2.0-mini / doubao-seedance-2.0-lite / doubao-seedance-2.0-fast-lite / "
+                    "doubao-seedance-2.0-mini-lite",
+        },
+        "model_seedance25": {
+            "type": "string", "secret": False, "default": "doubao-seedance-2.5",
+            "desc": "Seedance 2.5 的 model ID。可选：doubao-seedance-2.5（4~30秒，有声）/ doubao-seedance-2.5-lite（resolution 必填）",
+        },
+        "public_base_url": {"type": "string", "secret": False, "default": "", "desc": "本服务公网基础 URL。首帧/参考图的本地文件会拼成 /static/... 公网 URL 后传给 MaaS。不填则无法启用图生视频。"},
+        "default_duration": {"type": "int",    "secret": False, "default": 5,    "desc": "默认时长秒（官方H3/Seedance2: 4~15；Seedance2.5: 4~30）"},
+        "default_ratio":    {"type": "string", "secret": False, "default": "16:9", "desc": "默认画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16 / adaptive"},
     },
     "seedance": {
         "api_key":    {"type": "string", "secret": True,  "default": "", "desc": "火山引擎 API Key"},
@@ -302,6 +327,31 @@ async def test_connection(provider: str) -> tuple[bool, str]:
                 msg = f"HTTP {r.status_code}"
                 if ok and r.status_code >= 400:
                     msg += " (凭证已验证，探测 task 不存在属正常)"
+        elif provider == "maas":
+            cfg = ensure_configured("maas", "api_key")
+            base = (cfg.get("base_url") or "https://api.dflop.top").rstrip("/")
+            async with httpx.AsyncClient(timeout=15.0) as c:
+                # 列出本账号任务（免费、不消耗额度）验证凭证
+                r = await c.get(
+                    f"{base}/v1/videos/generations",
+                    headers={"Authorization": f"Bearer {cfg['api_key']}"},
+                    params={"limit": 1},
+                )
+                ok = r.status_code not in (401, 403)
+                msg = f"HTTP {r.status_code}"
+                if ok and r.status_code >= 400:
+                    msg += " (凭证已验证，列表接口异常属正常)"
+                ids = [
+                    cfg.get("model_minimax_h3"),
+                    cfg.get("model_seedance2"),
+                    cfg.get("model_seedance25"),
+                ]
+                msg += f"；模型：官方H3={ids[0]} / Seedance2={ids[1]} / Seedance2.5={ids[2]}"
+                pub_url = (cfg.get("public_base_url") or "").rstrip("/")
+                if not pub_url:
+                    msg += "；⚠️ 未配置 public_base_url，图生视频将不可用"
+                else:
+                    msg += f"；public_base_url={pub_url}"
         elif provider == "llm":
             cfg = ensure_configured("llm", "api_key")
             async with httpx.AsyncClient(timeout=15.0) as c:

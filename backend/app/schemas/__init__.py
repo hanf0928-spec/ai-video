@@ -293,11 +293,11 @@ class CompareGenerateRequest(BaseModel):
     """
     prompt: str = Field(..., description="视频生成提示词（完全相同的提示词同时喂给所有选中的后端）")
     image_path: Optional[str] = Field(None, description="可选首帧参考图本地路径（由 /compare/upload-image 返回）")
-    duration: int = Field(5, description="时长秒；各后端会各自 clamp 到其允许范围（海螺03: 4~15，magi-2: 4~30）")
+    duration: int = Field(5, description="时长秒；各后端会各自 clamp 到其允许范围（腾讯H3/官方H3/Seedance2.0: 4~15，Seedance2.5: 4~30，magi-2: 4~30）")
     aspect_ratio: str = Field("16:9", description="画面比例，枚举：21:9/16:9/4:3/1:1/3:4/9:16")
-    backends: List[Literal["hailuo", "magi2"]] = Field(
-        default_factory=lambda: ["hailuo", "magi2"],
-        description="参与对比的后端列表",
+    backends: List[Literal["hailuo", "minimax_h3", "seedance2", "seedance25", "magi2"]] = Field(
+        default_factory=lambda: ["hailuo", "minimax_h3", "seedance2", "seedance25"],
+        description="参与对比的后端列表（默认 4 个：腾讯H3、官方H3、Seedance2.0、Seedance2.5）",
     )
 
 
