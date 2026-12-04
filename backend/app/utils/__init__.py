@@ -25,6 +25,21 @@ def clamp_shot_duration(d, default: int = 5) -> int:
     return max(SHOT_DURATION_MIN, min(SHOT_DURATION_MAX, v))
 
 
+def normalize_chat_url(base_url: str) -> str:
+    """把用户填的 base_url 归一化成 chat/completions 的完整地址。
+
+    配置项说明写的是"不含尾部 /chat/completions"，但实际经常有人直接粘贴完整
+    endpoint。无脑拼接会得到 `.../chat/completions/chat/completions`；某些网关
+    对这类路径返回 405（路径存在但方法不匹配）而不是 404，很难自查。
+    """
+    url = (base_url or "").strip().rstrip("/")
+    if not url:
+        return ""
+    if url.endswith("/chat/completions"):
+        return url
+    return f"{url}/chat/completions"
+
+
 __all__ = [
     "probe_duration", "mux_audio", "mix_audio", "concat_videos",
     "burn_subtitle", "image_to_video", "probe_video_info", "extract_frames",
@@ -32,4 +47,5 @@ __all__ = [
     "pick_bgm", "dominant_emotion",
     "encrypt", "decrypt", "mask",
     "SHOT_DURATION_MIN", "SHOT_DURATION_MAX", "clamp_shot_duration",
+    "normalize_chat_url",
 ]

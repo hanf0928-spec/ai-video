@@ -17,7 +17,7 @@ import httpx
 from ..adapters.llm.adapter import LLMAdapter
 from ..core.logger import logger
 from ..services.config_service import get_config
-from ..utils import extract_frames, probe_video_info
+from ..utils import extract_frames, normalize_chat_url, probe_video_info
 
 
 BACKEND_LABEL = {
@@ -27,6 +27,11 @@ BACKEND_LABEL = {
     "seedance25": "Seedance 2.5",
     "magi2": "MAGI-2 (Sand AI)",
 }
+
+
+def _normalize_chat_url(base_url: str) -> str:
+    """向后兼容的别名，实际实现在 utils，供连接测试复用。"""
+    return normalize_chat_url(base_url)
 
 SYSTEM_PROMPT = """\
 你是一名专业的 AI 视频生成效果评测师。接下来会给你同一个提示词分别投给多个视频生成模型后产出的
@@ -107,12 +112,31 @@ async def analyze_compare(prompt: str, slots: dict) -> dict:
         "temperature": 0.3,
     }
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-
+    url = _normalize_chat_url(base_url)
     async with httpx.AsyncClient(timeout=120.0) as c:
-        r = await c.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+        try:
+            r = await c.post(url, headers=headers, json=payload)
+        except httpx.HTTPError as e:
+            logger.error(f"[compare_analyze] LLM 请求异常 url={url}: {e}")
+            return {"error": f"LLM 分析请求异常: {type(e).__name__}"}
     if r.status_code != 200:
-        logger.error(f"[compare_analyze] LLM 调用失败: HTTP {r.status_code} {r.text[:300]}")
-        return {"error": f"LLM 分析请求失败: HTTP {r.status_code}"}
+        # 完整记录 URL 与响应体：405 多为 base_url 配错（见 normalize_chat_url 注释）
+        logger.error(
+            f"[compare_analyze] LLM 调用失败 url={url} model={model} "
+            f"HTTP {r.status_code} {r.text[:300]}"
+        )
+        if r.status_code == 405:
+            reason = "路径存在但不接受 POST，通常是 base_url 填成了非 chat 端点（应填 OpenAI 兼容的 /v1 根地址）"
+        elif r.status_code == 404:
+            reason = "路径不存在，通常是 base_url 少写或多写了 /v1，或该服务不提供 chat/completions"
+        elif r.status_code == 401:
+            reason = "鉴权失败，检查 api_key 是否有效"
+        elif r.status_code == 403:
+            reason = "无权限，检查 key 的可用范围或账户额度"
+        else:
+            reason = None
+        detail = f"：{reason}" if reason else ""
+        return {"error": f"LLM 分析请求失败: HTTP {r.status_code}{detail}（url={url}）"}
 
     data = r.json()
     try:

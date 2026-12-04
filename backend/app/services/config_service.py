@@ -24,6 +24,7 @@ from ..core.logger import logger
 from ..db import SessionLocal
 from ..models.orm import SystemConfig
 from ..utils.crypto import decrypt, encrypt, mask
+from ..utils import normalize_chat_url
 
 
 # ---------- Provider schema ----------
@@ -396,14 +397,20 @@ async def test_connection(provider: str) -> tuple[bool, str]:
                     }],
                     "max_tokens": 4,
                 }
+                url = normalize_chat_url(cfg["base_url"])
                 r = await c.post(
-                    f"{cfg['base_url'].rstrip('/')}/chat/completions",
+                    url,
                     headers={"Authorization": f"Bearer {cfg['api_key']}",
                              "Content-Type": "application/json"},
                     json=payload,
                 )
                 ok = r.status_code == 200
-                msg = f"HTTP {r.status_code}" if ok else r.text[:200]
+                if ok:
+                    msg = f"HTTP 200（{url}）"
+                else:
+                    # 附上实际请求地址：405 几乎都是 base_url 指向了非 chat 端点
+                    hint = "  ← 405 通常表示 base_url 指向的路径不接受 POST，请确认它是 OpenAI 兼容的 /v1 根地址" if r.status_code == 405 else ""
+                    msg = f"HTTP {r.status_code}（{url}）{hint} | {r.text[:160]}"
         else:
             return False, f"unknown provider: {provider}"
     except AdapterError as e:
