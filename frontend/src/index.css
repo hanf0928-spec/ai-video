@@ -1,16 +1,442 @@
 
+/* ============================================================================
+   设计令牌
+   一套深色主题的色阶。所有组件都从这里取色，避免散落的硬编码十六进制色值。
+   ========================================================================== */
+:root {
+  --bg-base: #0b0d12;
+  --bg-sunken: #0a0c10;
+  --bg-surface: #14171f;
+  --bg-raised: #1a1e28;
+  --bg-hover: #222836;
+
+  --border-soft: #232936;
+  --border-strong: #333c4d;
+
+  --text-primary: #e8eaf0;
+  --text-secondary: #9aa3b5;
+  --text-tertiary: #6b7487;
+
+  --accent: #8b5cf6;
+  --accent-soft: rgba(139, 92, 246, 0.14);
+  --gold: #ffc53d;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 12px 40px -12px rgba(0, 0, 0, 0.75);
+}
+
 * { box-sizing: border-box; }
+
 html, body, #root { height: 100%; margin: 0; }
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  background: #0f1115;
-  color: #e4e4e7;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
 }
-.app-layout .ant-layout-sider { background: #15181f; }
-.app-layout .ant-layout-header { background: #15181f; padding: 0 24px; }
-.app-logo { color: #fff; font-weight: 700; font-size: 18px; padding: 20px; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-.project-card { background: #1a1d26; border: 1px solid #262a35; border-radius: 10px; padding: 16px; cursor: pointer; transition: all .2s; }
-.project-card:hover { border-color: #8b5cf6; transform: translateY(-2px); }
+
+::selection { background: rgba(139, 92, 246, 0.35); }
+
+/* 细滚动条，避免深色背景下默认滚动条过于突兀 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #2a3142;
+  border-radius: 8px;
+  border: 2px solid var(--bg-base);
+}
+::-webkit-scrollbar-thumb:hover { background: #3a4459; }
+
+/* ============================================================================
+   应用外壳
+   ========================================================================== */
+.app-layout { background: var(--bg-base); }
+
+.app-sider {
+  background: linear-gradient(180deg, #12151d 0%, #0e1117 100%) !important;
+  border-right: 1px solid var(--border-soft);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+/* antd 在 aside 内还有一层 children 包裹层，flex 必须落在这层上 */
+.app-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.app-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 18px 18px;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid var(--border-soft);
+  margin-bottom: 8px;
+}
+.app-logo-mark { font-size: 22px; line-height: 1; }
+.app-logo-text {
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.2px;
+  line-height: 1.25;
+}
+.app-logo-text em {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.app-menu {
+  background: transparent !important;
+  border-inline-end: none !important;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.app-menu .ant-menu-item-group-title {
+  font-size: 10px !important;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--text-tertiary) !important;
+  padding-inline: 18px !important;
+  padding-top: 14px !important;
+  padding-bottom: 4px !important;
+}
+.app-menu .ant-menu-item {
+  border-radius: var(--radius-sm) !important;
+  margin-inline: 10px !important;
+  width: auto !important;
+  height: 38px !important;
+  line-height: 38px !important;
+  color: var(--text-secondary) !important;
+}
+.app-menu .ant-menu-item:hover { color: var(--text-primary) !important; background: var(--bg-hover) !important; }
+.app-menu .ant-menu-item-selected {
+  background: var(--accent-soft) !important;
+  color: #c4b5fd !important;
+  font-weight: 600;
+}
+.app-menu .ant-menu-item-selected::after { display: none !important; }
+
+.app-sider-foot {
+  flex: 0 0 auto;
+  padding: 12px 20px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+  border-top: 1px solid var(--border-soft);
+}
+.app-sider-version { font-size: 11px; }
+
+.app-main { background: var(--bg-base); }
+
+.app-header {
+  height: 68px;
+  line-height: 1.3;
+  padding: 0 28px !important;
+  background: rgba(11, 13, 18, 0.85) !important;
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.app-header-title h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--text-primary);
+  letter-spacing: 0.2px;
+}
+.app-header-title span {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.app-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+.app-breadcrumb i { font-style: normal; opacity: 0.5; }
+.app-breadcrumb strong { color: var(--text-primary); font-weight: 600; }
+.app-header-actions { display: flex; align-items: center; gap: 12px; }
+.app-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--bg-surface);
+}
+.app-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #52c41a;
+  box-shadow: 0 0 0 3px rgba(82, 196, 26, 0.16);
+}
+
+.app-content { padding: 28px; }
+.app-content-inner { max-width: 1360px; margin: 0 auto; }
+
+/* ============================================================================
+   通用卡片 / 网格
+   ========================================================================== */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.project-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  cursor: pointer;
+  transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+  box-shadow: var(--shadow-card);
+}
+.project-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-pop);
+}
 .panel-image { max-width: 100%; border-radius: 6px; margin: 4px; }
+
+/* 页面标题区 */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.page-head .ant-typography-secondary { display: block; margin-top: 6px; max-width: 92ch; line-height: 1.7; }
+
+/* 小型指标块（对比页各模型耗时/进度） */
+.stat-tile {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+}
+.stat-tile-label { display: block; font-size: 11px; color: var(--text-tertiary); margin-bottom: 4px; }
+.stat-tile-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* antd 卡片统一：去掉默认灰边，加一点层次感 */
+.ant-card {
+  background: var(--bg-surface);
+  border-color: var(--border-soft);
+  box-shadow: var(--shadow-card);
+}
+.ant-card-head { border-bottom-color: var(--border-soft) !important; }
+
+/* ============================================================================
+   模型对比：视频卡 / 维度卡
+   ========================================================================== */
+.compare-card { position: relative; overflow: hidden; }
+.compare-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--accent, var(--border-strong));
+  opacity: 0.9;
+}
+.compare-card-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.compare-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.compare-card .ant-card-body { padding: 12px; }
+.compare-card-status {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.dimension-card .ant-card-body { padding: 14px 16px; }
+.dimension-icon {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: #c4b5fd;
+  font-size: 12px;
+}
+.dimension-row {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+.dimension-row + .dimension-row { margin-top: 0; }
+
+/* ============================================================================
+   独立分享报告页
+   ========================================================================== */
+.report-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 12% -8%, rgba(139, 92, 246, 0.16), transparent 62%),
+    radial-gradient(760px 380px at 92% 0%, rgba(34, 211, 238, 0.10), transparent 60%),
+    var(--bg-base);
+  padding: 40px 24px 72px;
+}
+.report-page-inner { max-width: 1120px; margin: 0 auto; }
+
+.report-header { margin-bottom: 32px; }
+.report-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-soft);
+  margin-bottom: 24px;
+}
+.report-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c4b5fd;
+}
+.report-title {
+  margin: 0 0 12px !important;
+  font-size: 38px !important;
+  line-height: 1.2 !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.5px;
+  color: #fff !important;
+}
+.report-title-crown { color: var(--gold); margin-right: 10px; font-size: 30px; }
+
+.report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 18px;
+}
+.report-meta-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+
+.report-prompt {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--accent);
+}
+.report-prompt-label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.report-prompt-text { margin: 0 !important; color: var(--text-primary); line-height: 1.7; }
+
+.report-hero {
+  position: relative;
+  padding: 28px 28px 24px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18), rgba(20, 23, 31, 0.9) 55%);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.report-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 10px;
+}
+.report-hero-winner {
+  margin: 0 0 12px !important;
+  color: #fff !important;
+  font-size: 28px !important;
+  font-weight: 720 !important;
+}
+.report-hero-summary {
+  margin: 0 0 18px !important;
+  color: #d5d9e4 !important;
+  font-size: 14.5px;
+  line-height: 1.85;
+  max-width: 78ch;
+}
+
+.report-winner-video { border-color: rgba(255, 197, 61, 0.35) !important; }
+.report-winner-video::before { background: var(--gold) !important; }
+
+.report-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.report-footer {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+  text-align: center;
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .app-content { padding: 16px; }
+  .app-header { padding: 0 16px !important; }
+  .app-header-title span { display: none; }
+  .report-page { padding: 24px 16px 56px; }
+  .report-title { font-size: 26px !important; }
+  .report-hero { padding: 20px; }
+  .report-hero-winner { font-size: 22px !important; }
+}

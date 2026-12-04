@@ -26,7 +26,7 @@ export default function SettingsPage() {
 
   return (
     <div style={{ maxWidth: 900 }}>
-      <Title level={3} style={{ color: '#fff' }}>⚙️ 系统设置</Title>
+      <Title level={3} style={{ marginTop: 0 }}>系统设置</Title>
 
       <Card title="组件状态" extra={<Button size="small" icon={<ReloadOutlined />} onClick={check}>刷新</Button>}>
         <Space direction="vertical">

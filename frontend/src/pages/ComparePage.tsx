@@ -1,50 +1,27 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  Alert, Button, Card, Checkbox, Col, Descriptions, Form, Input, InputNumber,
+  Alert, Button, Card, Checkbox, Col, Form, Input, InputNumber,
   Progress, Row, Select, Space, Tag, Typography, Upload, message,
 } from 'antd'
-import { ExperimentOutlined, TrophyOutlined, UploadOutlined } from '@ant-design/icons'
+import {
+  ExperimentOutlined, TrophyOutlined, UploadOutlined, ShareAltOutlined,
+  LoadingOutlined, CheckCircleFilled, CloseCircleFilled,
+} from '@ant-design/icons'
 import { compareGenerate, openJobWS, uploadCompareImage } from '../api'
 import type { Job } from '../types'
+import {
+  CompareAnalysisView, CompareExportBar, CompareVideoGrid, COMPARE_BACKEND_LABEL,
+  type CompareSlot,
+} from '../components/CompareReport'
 
-const { Title, Text, Paragraph } = Typography
+const { Title, Text } = Typography
 const { TextArea } = Input
-
-const BACKEND_LABEL: Record<string, { name: string; color: string }> = {
-  hailuo:     { name: '腾讯H3 (EdgeOne)',  color: '#1677ff' },
-  minimax_h3: { name: '官方H3 (MiniMax)',  color: '#13c2c2' },
-  seedance2:  { name: 'Seedance 2.0',      color: '#722ed1' },
-  seedance25: { name: 'Seedance 2.5',      color: '#eb2f96' },
-  magi2:      { name: 'MAGI-2 (Sand AI)',  color: '#fa8c16' },
-}
 
 // 对比顺序：MAGI-2 → Seedance2.0 → Seedance2.5 → 腾讯H3 → 官方H3
 const ALL_BACKENDS = ['magi2', 'seedance2', 'seedance25', 'hailuo', 'minimax_h3']
 
-const DIMENSION_LABEL: Record<string, string> = {
-  video_quality: '视频质量',
-  character_consistency: '角色形象',
-  environment_detail: '环境细节',
-  audio: '背景配音',
-  generation_time: '耗时长度',
-}
-
 const RATIO_OPTIONS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].map((v) => ({ value: v, label: v }))
-
-type Slot = {
-  status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled'
-  progress?: number
-  message?: string
-  video_url?: string
-  elapsed_seconds?: number
-}
-
-function winnerLabel(key?: string): string {
-  if (!key) return ''
-  if (key === 'tie') return '打平'
-  return BACKEND_LABEL[key]?.name || key
-}
 
 export default function ComparePage() {
   const [form] = Form.useForm()
@@ -113,22 +90,25 @@ export default function ComparePage() {
     }
   }
 
-  const slots: Record<string, Slot> = job?.result?.slots || {}
+  const slots: Record<string, CompareSlot> = job?.result?.slots || {}
   const analysis = job?.result?.analysis
   const backendKeys = Object.keys(slots)
   const showResults = backendKeys.length > 0
-
-  const dimensionKeys = analysis && !analysis.error ? Object.keys(analysis.dimensions || {}) : []
+  const doneCount = backendKeys.filter((k) => slots[k]?.status === 'success').length
 
   return (
-    <div style={{ maxWidth: 1200 }}>
-      <Title level={3} style={{ color: '#fff' }}>
-        <ExperimentOutlined /> 模型对比（H3 vs MAGI-2）
-      </Title>
-      <Text type="secondary">
-        同一个提示词（可选同一张首帧参考图）同时投递给多个模型并发推理；全部生成完成后自动调用视觉大模型，
-        从视频质量、角色形象、环境细节、背景配音、耗时长度五个维度产出对比分析报告。
-      </Text>
+    <div>
+      <div className="page-head">
+        <div>
+          <Title level={3} style={{ margin: 0 }}>
+            <ExperimentOutlined /> 模型对比
+          </Title>
+          <Text type="secondary">
+            同一提示词（可选同一张首帧图）并发投递给多个模型；全部生成完成后由视觉大模型输出五维对比结论，
+            结论可一键导出为独立分享报告。
+          </Text>
+        </div>
+      </div>
 
       <Card style={{ marginTop: 16, marginBottom: 16 }}>
         <Form form={form} layout="vertical" initialValues={{ duration: 5, aspect_ratio: '16:9', backends: ALL_BACKENDS }}>
@@ -149,7 +129,7 @@ export default function ComparePage() {
             <Col xs={24} sm={8}>
               <Form.Item label="参与对比模型" name="backends" rules={[{ required: true, message: '至少选择一个模型' }]}>
                 <Checkbox.Group
-                  options={ALL_BACKENDS.map((k) => ({ label: BACKEND_LABEL[k].name, value: k }))}
+                  options={ALL_BACKENDS.map((k) => ({ label: COMPARE_BACKEND_LABEL[k].name, value: k }))}
                 />
               </Form.Item>
             </Col>
@@ -167,7 +147,7 @@ export default function ComparePage() {
               )}
             </Space>
           </Form.Item>
-          <Button type="primary" icon={<ExperimentOutlined />} loading={submitting} onClick={onSubmit}>
+          <Button type="primary" size="large" icon={<ExperimentOutlined />} loading={submitting} onClick={onSubmit}>
             开始对比生成
           </Button>
         </Form>
@@ -175,86 +155,77 @@ export default function ComparePage() {
 
       {showResults && (
         <>
-          <Row gutter={16}>
+          <Row gutter={[16, 16]} style={{ marginBottom: 4 }}>
             {backendKeys.map((backend) => {
               const slot = slots[backend]
-              const info = BACKEND_LABEL[backend] || { name: backend, color: '#999' }
+              const info = COMPARE_BACKEND_LABEL[backend] || { name: backend, color: '#8b8f9a', short: backend }
+              const icon =
+                slot.status === 'success' ? <CheckCircleFilled style={{ color: '#52c41a' }} /> :
+                slot.status === 'failed' ? <CloseCircleFilled style={{ color: '#ff6b6b' }} /> :
+                <LoadingOutlined style={{ color: info.color }} />
               return (
-                <Col xs={24} md={12} xl={8} key={backend}>
-                  <Card
-                    title={<span style={{ color: info.color }}>{info.name}</span>}
-                    extra={slot.elapsed_seconds != null && <Tag>耗时 {slot.elapsed_seconds}s</Tag>}
-                    style={{ marginBottom: 16, minHeight: 320 }}
-                  >
-                    {slot.status === 'success' && slot.video_url ? (
-                      <video src={slot.video_url} controls style={{ width: '100%', borderRadius: 4, background: '#000' }} />
-                    ) : slot.status === 'failed' ? (
-                      <Text type="danger">生成失败：{slot.message}</Text>
-                    ) : slot.status === 'cancelled' ? (
-                      <Text type="secondary">已取消</Text>
-                    ) : (
-                      <>
-                        <Progress percent={Math.round((slot.progress || 0) * 100)} status="active" />
-                        <Text type="secondary" style={{ fontSize: 12 }}>{slot.message || '等待中...'}</Text>
-                      </>
-                    )}
-                  </Card>
+                <Col xs={12} sm={8} md={6} xl={4} key={backend}>
+                  <div className="stat-tile">
+                    <span className="stat-tile-label">{info.short}</span>
+                    <div className="stat-tile-value">
+                      {icon}
+                      <span>
+                        {slot.elapsed_seconds != null && slot.status === 'success'
+                          ? `${slot.elapsed_seconds}s`
+                          : slot.status === 'failed' ? '失败'
+                          : slot.status === 'cancelled' ? '取消'
+                          : `${Math.round((slot.progress || 0) * 100)}%`}
+                      </span>
+                    </div>
+                  </div>
                 </Col>
               )
             })}
           </Row>
 
+          <Card
+            title={<Space><TrophyOutlined style={{ color: '#ffc53d' }} /> 生成进度</Space>}
+            extra={<Tag bordered={false}>{doneCount}/{backendKeys.length} 已完成</Tag>}
+            style={{ marginBottom: 16 }}
+          >
+            <Progress
+              percent={Math.round((backendKeys.reduce((s, k) => s + (slots[k]?.progress || (slots[k]?.status === 'success' ? 1 : 0)), 0) / Math.max(backendKeys.length, 1)) * 100)}
+              status={job?.status === 'failed' ? 'exception' : job?.status === 'success' ? 'success' : 'active'}
+            />
+          </Card>
+
           {job?.stage === 'analyzing' && (
             <Alert type="info" showIcon message="所有视频已生成，正在用视觉大模型分析对比结果..." style={{ marginBottom: 16 }} />
           )}
 
-          {analysis && (
-            analysis.error ? (
-              <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} style={{ marginBottom: 16 }} />
-            ) : (
-              <Card
-                title={<Space><TrophyOutlined style={{ color: '#faad14' }} /> AI 对比分析报告</Space>}
-                style={{ marginBottom: 16 }}
-              >
-                <Alert
-                  type="success"
-                  showIcon
-                  message={`综合推荐：${winnerLabel(analysis.overall_winner)}`}
-                  description={analysis.summary}
-                  style={{ marginBottom: 16 }}
-                />
-                <Descriptions bordered column={1} size="small">
-                  {dimensionKeys.map((dimKey) => {
-                    const dim = analysis.dimensions[dimKey] || {}
-                    return (
-                      <Descriptions.Item
-                        key={dimKey}
-                        label={
-                          <Space>
-                            {DIMENSION_LABEL[dimKey] || dimKey}
-                            {dim.winner && <Tag color="gold">{winnerLabel(dim.winner)} 更优</Tag>}
-                          </Space>
-                        }
-                      >
-                        <Space direction="vertical" style={{ width: '100%' }}>
-                          {backendKeys.map((backend) => (
-                            dim[backend] ? (
-                              <Paragraph key={backend} style={{ margin: 0 }}>
-                                <Text strong style={{ color: BACKEND_LABEL[backend]?.color }}>
-                                  {BACKEND_LABEL[backend]?.name || backend}：
-                                </Text>
-                                {dim[backend]}
-                              </Paragraph>
-                            ) : null
-                          ))}
-                        </Space>
-                      </Descriptions.Item>
-                    )
-                  })}
-                </Descriptions>
-              </Card>
-            )
+          {analysis && !analysis.error && (
+            <Card
+              title={<Space><TrophyOutlined style={{ color: '#ffc53d' }} /> AI 对比分析报告</Space>}
+              extra={job?.status === 'success' && (
+                <Space>
+                  <Button size="small" icon={<ShareAltOutlined />} onClick={() => {
+                    window.open(`/report/${job.id}`, '_blank')
+                  }}>
+                    打开分享报告
+                  </Button>
+                  <CompareExportBar jobId={job.id} result={job.result || {}} />
+                </Space>
+              )}
+              style={{ marginBottom: 16 }}
+            >
+              <CompareAnalysisView analysis={analysis} slots={slots} />
+            </Card>
           )}
+
+          {analysis?.error && (
+            <Alert type="warning" showIcon message="对比分析未能生成" description={analysis.error} style={{ marginBottom: 16 }} />
+          )}
+
+          <Card title="各模型成片" style={{ marginBottom: 16 }}>
+            <div style={{ marginTop: 4 }}>
+              <CompareVideoGrid slots={slots} columns={8} />
+            </div>
+          </Card>
         </>
       )}
     </div>

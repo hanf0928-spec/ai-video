@@ -54,7 +54,7 @@ export default function Manga2AnimePage() {
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
-      <Title level={3} style={{ color: '#fff' }}>🎬 漫画自动转漫剧</Title>
+      <Title level={3} style={{ marginTop: 0 }}>漫画自动转漫剧</Title>
       <Paragraph type="secondary">
         上传静态漫画（PDF / 条漫长图 / 多图），系统将自动完成分格 → OCR → 分镜 → 图生视频 → 配音 → 字幕 → BGM → 合成。
       </Paragraph>

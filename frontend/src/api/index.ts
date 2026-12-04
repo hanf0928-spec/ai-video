@@ -103,6 +103,10 @@ export const uploadCompareImage = (file: File) => {
 }
 export const compareGenerate = (data: any) => http.post('/compare/generate', data).then((r) => r.data)
 
+// ---------- Report (独立分享报告，公开只读) ----------
+export const getCompareReport = (jobId: string) =>
+  http.get(`/report/compare/${jobId}`).then((r) => r.data)
+
 // ---------- Model Config ----------
 export const listProviders = () => http.get('/config/providers').then((r) => r.data)
 export const getProvider = (name: string) => http.get(`/config/providers/${name}`).then((r) => r.data)

@@ -46,7 +46,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div>
-      <Title level={3} style={{ color: '#fff' }}>{project.name}</Title>
+      <Title level={3} style={{ marginTop: 0 }}>{project.name}</Title>
       <Text type="secondary">{project.description}</Text>
 
       <Tabs

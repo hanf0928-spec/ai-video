@@ -184,7 +184,7 @@ export default function MangaAnalyzePage() {
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      <Title level={3} style={{ color: '#fff' }}>📑 漫画深度剖析</Title>
+      <Title level={3} style={{ marginTop: 0 }}>漫画深度剖析</Title>
       <Paragraph type="secondary">
         上传静态漫画 → 自动分格 OCR → LLM 拆解为 <b>角色设定 / 剧本结构 / 分镜脚本</b>，
         每个分镜包含 <b>时刻、角色衣着、动作、神态、环境细节、文/图/视频 prompt</b>。

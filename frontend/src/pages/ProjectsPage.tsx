@@ -40,12 +40,15 @@ export default function ProjectsPage() {
 
   return (
     <div>
-      <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 16 }}>
-        <Title level={3} style={{ margin: 0, color: '#fff' }}>我的项目</Title>
+      <div className="page-head">
+        <div>
+          <Title level={3} style={{ margin: 0 }}>我的项目</Title>
+          <Text type="secondary">每个项目独立管理漫画素材、角色库、分镜与成片</Text>
+        </div>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
           创建项目
         </Button>
-      </Space>
+      </div>
       <div className="card-grid">
         {list.map((p) => (
           <div key={p.id} className="project-card" onClick={() => nav(`/projects/${p.id}`)}>

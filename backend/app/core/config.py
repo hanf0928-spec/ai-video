@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     ENABLE_PANEL_DETECTION: bool = True
     ENABLE_OCR: bool = True
 
+    # ---------- 分享报告 ----------
+    # 独立分享报告页（/api/report/compare/{job_id}）是否回显提示词。
+    # 提示词可能含未公开创作内容；公开部署可置 False，只保留结论与成片。
+    REPORT_INCLUDE_PROMPT: bool = True
+
     # ---------- CORS ----------
     # 公网部署场景：建议直接放通（反代由 Nginx 做）
     # 多个来源用英文逗号分隔，例如：

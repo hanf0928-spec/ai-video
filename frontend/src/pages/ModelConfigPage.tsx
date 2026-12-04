@@ -51,10 +51,13 @@ export default function ModelConfigPage() {
 
   return (
     <div style={{ maxWidth: 1100 }}>
-      <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 12 }}>
-        <Title level={3} style={{ color: '#fff', margin: 0 }}>🔧 模型配置</Title>
+      <div className="page-head">
+        <div>
+          <Title level={3} style={{ margin: 0 }}>模型配置</Title>
+          <Text type="secondary">密钥加密入库，仅在本机保存；修改后建议先点「测试连接」</Text>
+        </div>
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新</Button>
-      </Space>
+      </div>
       <Alert
         type="warning" showIcon
         message="所有模型 API Key / Endpoint 在此处集中配置。为方便查看，当前 Key 以明文展示；敏感字段在数据库中仍为加密存储。请仅在受信网络 / 本机使用。"

@@ -99,7 +99,7 @@ export default function StoryboardPage() {
 
   return (
     <div>
-      <Title level={3} style={{ color: '#fff' }}>📝 分镜工作台</Title>
+      <Title level={3} style={{ marginTop: 0 }}>分镜工作台</Title>
 
       <Card title="➕ 新建分镜" style={{ marginBottom: 16 }}>
         <Form form={form} layout="vertical">

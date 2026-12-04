@@ -69,8 +69,11 @@ export default function CharactersPage() {
 
   return (
     <div>
-      <Space style={{ marginBottom: 16 }}>
-        <Title level={3} style={{ color: '#fff', margin: 0 }}>👥 角色与场景</Title>
+      <div className="page-head">
+        <div>
+          <Title level={3} style={{ margin: 0 }}>角色与场景</Title>
+          <Text type="secondary">角色参考图会作为首帧/参考图注入生成请求，用于保持跨分镜的形象一致</Text>
+        </div>
         <Select
           style={{ width: 240 }}
           placeholder="选择项目"
@@ -78,7 +81,7 @@ export default function CharactersPage() {
           onChange={setPid}
           options={projects.map((p) => ({ value: p.id, label: p.name }))}
         />
-      </Space>
+      </div>
 
       <Tabs
         items={[

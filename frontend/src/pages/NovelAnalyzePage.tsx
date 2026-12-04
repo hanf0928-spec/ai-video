@@ -231,7 +231,7 @@ export default function NovelAnalyzePage() {
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      <Title level={3} style={{ color: '#fff' }}>📖 小说深度拆解</Title>
+      <Title level={3} style={{ marginTop: 0 }}>小说深度拆解</Title>
       <Paragraph type="secondary">
         输入小说正文（粘贴或上传 .txt / .md）→ LLM 自动拆解为 <b>角色设定 / 剧本结构 / 分镜脚本</b>，
         每个分镜包含 <b>时刻、角色衣着、动作、神态、环境细节、文/图/视频 prompt</b>。
