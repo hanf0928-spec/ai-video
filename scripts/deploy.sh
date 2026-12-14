@@ -78,9 +78,14 @@ case "$PKG" in
     REDIS_SERVICE="redis-server"
     ;;
   yum|dnf)
-    # EPEL（OpenCloudOS / TencentOS / CentOS 系）
+    # EPEL（OpenCloudOS / TencentOS / CentOS 系，提供 nginx/redis 等基础依赖）
     $PKG install -y epel-release 2>/dev/null || \
     $PKG install -y oraclelinux-release-el9 2>/dev/null || true
+
+    # RPM Fusion（提供 ffmpeg —— EPEL 因专利问题不含 ffmpeg，装了也白装，
+    # 必须单独加这个源，否则下面 `$PKG install -y ffmpeg` 必然失败，只能一直
+    # 走后面的静态二进制兜底）
+    $PKG install -y "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-9.noarch.rpm" 2>/dev/null || true
 
     # 基础依赖
     $PKG install -y nginx redis python3 python3-pip gcc gcc-c++ make \
@@ -225,6 +230,13 @@ echo ""
 info "✅ 部署完成"
 echo "    访问: http://${PUB_IP}/"
 echo "    API : http://${PUB_IP}/api/docs"
+echo ""
+if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+  err "⚠️  ffmpeg/ffprobe 未安装成功！视频合成、时长/分辨率探测、关键帧提取等功能将全部失效。"
+  err "    请手动安装后重启服务，例如："
+  err "    dnf install -y https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-9.noarch.rpm && dnf install -y ffmpeg"
+  err "    或下载静态二进制到 /usr/local/bin（见本脚本第 89~108 行逻辑）"
+fi
 echo ""
 warn "下一步："
 echo "  1. 云厂商控制台开放安全组：TCP 80 (必) / 443 (HTTPS)"

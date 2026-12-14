@@ -58,6 +58,10 @@ def _ffprobe_bin() -> str:
     which = shutil.which("ffprobe")
     if which:
         return which
+    logger.warning(
+        "ffprobe: 未在 FFPROBE_BIN / /usr/local/bin/ffprobe / PATH 中找到可执行文件，"
+        "视频时长/分辨率/关键帧探测将全部失败——请安装 ffmpeg（含 ffprobe）或设置 FFPROBE_BIN 环境变量"
+    )
     return "ffprobe"
 
 
@@ -174,10 +178,12 @@ def probe_duration(path: str | Path) -> float:
         capture_output=True, text=True,
     )
     if r.returncode != 0:
+        logger.warning(f"probe_duration: ffprobe 失败 path={path} stderr={r.stderr[-300:]!r}")
         return 0.0
     try:
         return float(r.stdout.strip())
     except ValueError:
+        logger.warning(f"probe_duration: ffprobe 输出无法解析为数字 path={path} stdout={r.stdout.strip()!r}")
         return 0.0
 
 
@@ -343,19 +349,23 @@ def probe_video_info(path: str | Path) -> dict:
     p = Path(path)
     try:
         info["size_bytes"] = p.stat().st_size
-    except OSError:
-        pass
-    r = subprocess.run(
-        [
-            _ffprobe_bin(), "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=width,height,r_frame_rate:format=duration",
-            "-of", "json",
-            str(path),
-        ],
-        capture_output=True, text=True,
-    )
-    if r.returncode == 0:
+    except OSError as e:
+        logger.warning(f"probe_video_info: 文件不存在或不可读 {path}: {e}")
+    try:
+        r = subprocess.run(
+            [
+                _ffprobe_bin(), "-v", "error",
+                "-select_streams", "v:0",
+                "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+                "-of", "json",
+                str(path),
+            ],
+            capture_output=True, text=True,
+        )
+    except OSError as e:
+        logger.error(f"probe_video_info: ffprobe 启动失败（二进制缺失或不可执行）path={path}: {e}")
+        r = None
+    if r is not None and r.returncode == 0:
         try:
             data = json.loads(r.stdout)
             fmt = data.get("format") or {}
@@ -372,7 +382,12 @@ def probe_video_info(path: str | Path) -> dict:
                     pass
             info["duration"] = float(fmt.get("duration") or 0.0)
         except Exception as e:  # noqa: BLE001
-            logger.warning(f"probe_video_info parse failed: {e}")
+            logger.warning(f"probe_video_info: ffprobe 输出解析失败 path={path} stdout={r.stdout[:300]!r}: {e}")
+    elif r is not None:
+        logger.warning(
+            f"probe_video_info: ffprobe 探测失败 path={path} returncode={r.returncode} "
+            f"stderr={r.stderr[-300:]!r}"
+        )
     if not info["duration"]:
         info["duration"] = probe_duration(path)
     info["has_audio"] = _has_audio_stream(path)
