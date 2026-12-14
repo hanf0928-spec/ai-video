@@ -131,6 +131,50 @@ def test_report_drops_non_string_dimension_values(session_factory):
     assert dims["magi2_score"] == "9"  # 数字转成字符串保留
 
 
+def test_report_includes_optimized_prompt_when_enabled(session_factory, monkeypatch):
+    """magi2 的优化提示词应随 REPORT_INCLUDE_PROMPT 一起开关，而不是无条件暴露。"""
+    import json
+
+    from backend.app.api import report as report_mod
+    monkeypatch.setattr(report_mod, "_INCLUDE_PROMPT", True)
+
+    job_id = _make_job(session_factory, result={
+        "slots": {
+            "magi2": {
+                "status": "success",
+                "video_url": "/static/outputs/compare/magi2.mp4",
+                "optimized_prompt": "一个女孩在暴雨中的东京街头奔跑，霓虹灯反射在积水里" + "x" * 700,
+            },
+        },
+        "analysis": None,
+    })
+    data = json.loads(_call(job_id).body)
+    opt = data["slots"]["magi2"]["optimized_prompt"]
+    assert opt.startswith("一个女孩在暴雨中的东京街头奔跑")
+    assert len(opt) <= 600  # 做了长度截断
+
+
+def test_report_hides_optimized_prompt_when_disabled(session_factory, monkeypatch):
+    import json
+
+    from backend.app.api import report as report_mod
+    monkeypatch.setattr(report_mod, "_INCLUDE_PROMPT", False)
+
+    job_id = _make_job(session_factory, result={
+        "slots": {
+            "magi2": {
+                "status": "success",
+                "video_url": "/static/outputs/compare/magi2.mp4",
+                "optimized_prompt": "一个女孩在暴雨中的东京街头奔跑",
+            },
+        },
+        "analysis": None,
+    })
+    data = json.loads(_call(job_id).body)
+    assert "optimized_prompt" not in data["slots"]["magi2"]
+    assert "暴雨" not in json.dumps(data, ensure_ascii=False)
+
+
 def test_report_error_analysis_is_truncated(session_factory):
     import json
 

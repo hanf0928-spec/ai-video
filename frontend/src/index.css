@@ -294,6 +294,13 @@ body {
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
 }
+.compare-optimized-prompt {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  border: 1px dashed var(--border-soft);
+}
 
 .dimension-card .ant-card-body { padding: 14px 16px; }
 .dimension-icon {

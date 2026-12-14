@@ -51,6 +51,8 @@ export type CompareSlot = {
   message?: string
   video_url?: string
   elapsed_seconds?: number
+  /** 仅 magi2：按官方《MAGI-2 提示词指南》优化后的提示词；其它后端收到的仍是原始提示词 */
+  optimized_prompt?: string
 }
 
 export type CompareAnalysis = {
@@ -157,6 +159,19 @@ export function CompareVideoGrid({
                   <Text type="secondary">
                     {slot.message || '等待中…'}
                   </Text>
+                </div>
+              )}
+              {/* magi2 专属：按官方指南优化后的提示词，生成中/成功/失败任何阶段只要已产出就展示 */}
+              {slot.optimized_prompt && (
+                <div className="compare-optimized-prompt">
+                  <Tag bordered={false} color="orange">已按 MAGI-2 官方指南优化提示词</Tag>
+                  <Paragraph
+                    type="secondary"
+                    style={{ margin: '6px 0 0', fontSize: 12 }}
+                    ellipsis={{ rows: 3, expandable: true, symbol: '展开' }}
+                  >
+                    {slot.optimized_prompt}
+                  </Paragraph>
                 </div>
               )}
             </Card>

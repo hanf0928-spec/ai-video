@@ -448,6 +448,7 @@ def task_compare_generate(
     import time
     from .adapters import VideoGenRequest, get_video_adapter
     from .pipelines.compare_analyze import analyze_compare
+    from .pipelines.magi2_prompt_optimizer import optimize_magi2_prompt
 
     session_result: dict = {
         "slots": {b: {"status": "pending", "progress": 0.0, "message": "等待中"} for b in backends},
@@ -475,10 +476,28 @@ def task_compare_generate(
         t0 = time.monotonic()
         try:
             adapter = get_video_adapter(backend)
+            gen_prompt = prompt or "a cinematic scene"
+
+            # magi2 额外按官方《MAGI-2 提示词指南》做一次提示词优化（仅此一个后端，
+            # 保证其它模型仍是同一句原始提示词的公平对照）。优化失败静默回退原始提示词，
+            # 不应让"锦上添花"的步骤拖垮整个对比任务。
+            if backend == "magi2":
+                slot.update(status="running", progress=0.01, message="按官方指南优化提示词...")
+                _update_job(job_id, result=snapshot(), stage="generating", progress=agg_progress())
+                optimized = await optimize_magi2_prompt(
+                    gen_prompt,
+                    duration=duration or 5,
+                    aspect_ratio=aspect_ratio or "16:9",
+                    has_reference_image=bool(image_path),
+                )
+                if optimized:
+                    gen_prompt = optimized
+                    slot["optimized_prompt"] = optimized
+
             # 时长不做跨后端统一 clamp：各 adapter 内部会按自身允许范围
             # （海螺03: 4~15秒，magi-2: 4~30秒）自行夹取，这里只传原始请求值。
             req = VideoGenRequest(
-                prompt=prompt or "a cinematic scene",
+                prompt=gen_prompt,
                 image_path=image_path,
                 duration=duration or 5,
                 aspect_ratio=aspect_ratio or "16:9",

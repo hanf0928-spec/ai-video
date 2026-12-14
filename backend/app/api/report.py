@@ -29,9 +29,12 @@ router = APIRouter(prefix="/report", tags=["report"])
 _INCLUDE_PROMPT = settings.REPORT_INCLUDE_PROMPT
 
 _SLOT_KEYS = ("status", "elapsed_seconds", "video_url", "message")
+# optimized_prompt（magi2 按官方指南改写后的提示词）与原始 prompt 同属"用户创作内容"，
+# 敏感题材部署下应随 REPORT_INCLUDE_PROMPT 一起关闭，因此不放进 _SLOT_KEYS 做无条件投影。
+_SLOT_PROMPT_KEY = "optimized_prompt"
 
 
-def _project_slot(slot: Any) -> dict[str, Any]:
+def _project_slot(slot: Any, *, include_prompt: bool) -> dict[str, Any]:
     """逐字段白名单投影，避免把适配器内部字段（请求体、本地路径等）带出去。"""
     if not isinstance(slot, dict):
         return {}
@@ -39,6 +42,8 @@ def _project_slot(slot: Any) -> dict[str, Any]:
     # 报告场景只保留可播放的成片地址；失败原因可能含上游原始报错，做长度截断
     if isinstance(out.get("message"), str):
         out["message"] = out["message"][:300]
+    if include_prompt and isinstance(slot.get(_SLOT_PROMPT_KEY), str):
+        out[_SLOT_PROMPT_KEY] = slot[_SLOT_PROMPT_KEY][:600]
     return out
 
 
@@ -82,7 +87,7 @@ def get_compare_report(job_id: str):
         slots: dict[str, Any] = {}
         if isinstance(slots_raw, dict):
             for backend, slot in slots_raw.items():
-                slots[str(backend)] = _project_slot(slot)
+                slots[str(backend)] = _project_slot(slot, include_prompt=_INCLUDE_PROMPT)
 
         report: dict[str, Any] = {
             "job_id": job.id,
